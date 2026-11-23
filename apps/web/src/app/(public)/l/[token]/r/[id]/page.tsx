@@ -84,11 +84,7 @@ export default async function PublicRequestPage({
             </div>
           ))}
         </dl>
-        <RequestPlaces
-          places={places}
-          waiting={waiting}
-          integrations={{ ...integrationsOn(), slack: false }}
-        />
+        <RequestPlaces places={places} waiting={waiting} integrations={integrationsOn()} />
         <p className="mt-6 text-sm text-muted-foreground">
           Follow it any time: sign in with your email and a code, and ask where it is.
         </p>

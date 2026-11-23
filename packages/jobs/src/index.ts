@@ -1,12 +1,20 @@
 import {
   buildBrief,
+  formatDate,
   resolveWorkType,
+  slackChannelName,
+  slackKickoffText,
   type RequestFormData,
   type RequestMode,
 } from '@creative-hub/core';
 import { schema, type Database } from '@creative-hub/db';
 import { and, eq, lte, or, sql } from 'drizzle-orm';
 import {
+  createSlackChannel,
+  findSlackUserIds,
+  inviteToSlackChannel,
+  postSlackMessage,
+  slackWorkspaceUrl,
   createMondayItem,
   createMondaySubitem,
   ensureDriveFolder,
@@ -54,6 +62,15 @@ function config() {
     mondayOn: !!(process.env.MONDAY_API_TOKEN && mondayBoardId),
     /** People columns notify real people, so they stay empty unless this is turned on. */
     mondayAssignPeople: process.env.MONDAY_ASSIGN_PEOPLE === 'true',
+    slackOn: !!process.env.SLACK_BOT_TOKEN,
+    /** Private channels unless set to "false". */
+    slackPrivate: process.env.SLACK_CHANNEL_PRIVATE !== 'false',
+    /** Added to every project channel, e.g. Ana and Nabor. */
+    slackMembers: (process.env.SLACK_DEFAULT_MEMBERS ?? '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+    mondayAccountUrl: (process.env.MONDAY_ACCOUNT_URL ?? '').replace(/\/$/, ''),
     appUrl: (process.env.APP_URL || process.env.BETTER_AUTH_URL || '').replace(/\/$/, ''),
   };
 }
@@ -61,13 +78,13 @@ function config() {
 /** Which integrations run when a request is sent, for "What happens next". */
 export function integrationsOn() {
   const c = config();
-  return { drive: c.driveOn, monday: c.mondayOn };
+  return { drive: c.driveOn, monday: c.mondayOn, slack: c.slackOn };
 }
 
 /** Which integrations are on, for a startup line. */
 export function jobsConfigSummary() {
   const c = config();
-  return `Drive ${c.driveOn ? 'on' : 'off'}, Monday ${c.mondayOn ? `on, board ${c.mondayBoardId}` : 'off'}`;
+  return `Drive ${c.driveOn ? 'on' : 'off'}, Monday ${c.mondayOn ? `on, board ${c.mondayBoardId}` : 'off'}, Slack ${c.slackOn ? 'on' : 'off'}`;
 }
 
 function text(value: unknown) {
@@ -274,6 +291,70 @@ export function createJobRunner(db: Database) {
   }
 
   /**
+   * The project's Slack channel, in three recorded steps so a retry never makes a second
+   * channel: create it, invite the default people, post the brief and links. Never deletes.
+   */
+  async function createSlackChannelFor(
+    request: typeof requests.$inferSelect,
+    data: RequestFormData,
+    project: typeof projects.$inferSelect,
+    links: { driveFolderId?: string; mondayItemId?: string },
+  ) {
+    const c = config();
+    const type = resolveWorkType(request.workType, data);
+    const [brand] = await db
+      .select()
+      .from(brands)
+      .where(eq(brands.code, project.brandCode))
+      .limit(1);
+    const channelId = await runStep(request.id, 'slack.channel', async () => {
+      const channel = await createSlackChannel(
+        slackChannelName(project.number, brand?.short ?? null, project.name),
+        c.slackPrivate,
+      );
+      const url = `${await slackWorkspaceUrl()}archives/${channel.id}`;
+      return { externalId: channel.id, response: { url, name: channel.name } };
+    });
+    await runStep(request.id, 'slack.invite', async () => {
+      const ids = await findSlackUserIds(c.slackMembers);
+      await inviteToSlackChannel(channelId, [...ids.values()]);
+      return { externalId: channelId, response: { invited: [...ids.keys()] } };
+    });
+    await runStep(request.id, 'slack.post', async () => {
+      const list: { label: string; url: string }[] = [];
+      if (links.mondayItemId && c.mondayAccountUrl && c.mondayBoardId)
+        list.push({
+          label: 'Monday item',
+          url: `${c.mondayAccountUrl}/boards/${c.mondayBoardId}/pulses/${links.mondayItemId}`,
+        });
+      if (links.driveFolderId)
+        list.push({
+          label: 'Drive folder',
+          url: `https://drive.google.com/drive/folders/${links.driveFolderId}`,
+        });
+      if (c.appUrl)
+        list.push({ label: 'Brief in Creative Hub', url: `${c.appUrl}/requests/${request.id}` });
+      const date = (v: string | null) => (v ? formatDate(v) : null);
+      const ts = await postSlackMessage(
+        channelId,
+        slackKickoffText({
+          projectNumber: project.number,
+          title: project.name,
+          typeName: type?.name ?? request.workType,
+          brand: brand?.name ?? null,
+          requester: data.contact?.name ?? request.requesterEmail,
+          firstDraft: date(request.firstDraftOn),
+          finalFiles: date(request.finalFilesOn),
+          summary: data.assist?.summary ?? null,
+          links: list,
+        }),
+      );
+      return { externalId: ts };
+    });
+    return channelId;
+  }
+
+  /**
    * One step of creating a project (Drive folder, Monday item…), recorded in `operations` so a
    * retried job skips what already succeeded. Returns the external id.
    */
@@ -381,7 +462,7 @@ export function createJobRunner(db: Database) {
   }
 
   async function processJob(): Promise<boolean> {
-    const { driveOn: DRIVE_ON, mondayOn: MONDAY_ON } = config();
+    const { driveOn: DRIVE_ON, mondayOn: MONDAY_ON, slackOn: SLACK_ON } = config();
     const job = await db.transaction(async (tx) => {
       const [row] = await tx
         .select()
@@ -444,6 +525,13 @@ export function createJobRunner(db: Database) {
           );
         } catch (error) {
           failures.push(`Monday: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      if (SLACK_ON) {
+        try {
+          await createSlackChannelFor(request, data, project, { driveFolderId, mondayItemId });
+        } catch (error) {
+          failures.push(`Slack: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
       if (failures.length) throw new Error(failures.join(' | '));

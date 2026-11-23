@@ -83,7 +83,7 @@ export function ReviewView({
   confirmFilled: (fieldIds: string[]) => Promise<void>;
   acceptWording: (fieldIds: string[]) => Promise<void>;
   /** Integrations that run when the request is sent. */
-  integrations: { drive: boolean; monday: boolean };
+  integrations: { drive: boolean; monday: boolean; slack: boolean };
 }) {
   const brief = buildBrief(type, mode, data, requester, brands, approvers);
   const sections = buildSections(type, mode, data);
@@ -242,15 +242,24 @@ export function ReviewView({
                 <li>The creative team sees it on Monday, with subitems: {subitemsText(type)}.</li>
               )}
               {integrations.drive && <li>A Drive folder is made with the brief and your files.</li>}
+              {integrations.slack && (
+                <li>A Slack channel opens for the project, with the brief and links.</li>
+              )}
               <li>You can follow it under My requests.</li>
             </ol>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Not connected yet, so skipped for now:{' '}
-              {[!integrations.monday && 'Monday', !integrations.drive && 'Drive', 'Slack']
-                .filter(Boolean)
-                .join(', ')}
-              .
-            </p>
+            {!(integrations.monday && integrations.drive && integrations.slack) && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Not connected yet, so skipped for now:{' '}
+                {[
+                  !integrations.monday && 'Monday',
+                  !integrations.drive && 'Drive',
+                  !integrations.slack && 'Slack',
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+                .
+              </p>
+            )}
           </div>
         </aside>
       </div>

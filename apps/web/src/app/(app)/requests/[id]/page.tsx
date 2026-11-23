@@ -79,11 +79,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
             </div>
           ))}
         </dl>
-        <RequestPlaces
-          places={places}
-          waiting={waiting}
-          integrations={{ ...integrationsOn(), slack: false }}
-        />
+        <RequestPlaces places={places} waiting={waiting} integrations={integrationsOn()} />
         <p className="mt-3 text-sm text-muted-foreground">
           Everything you entered goes with it: the brief, your files and your reference links.
         </p>
