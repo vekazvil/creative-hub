@@ -10,7 +10,7 @@ import { PUBLIC_STEPS } from '@/components/request/steps';
 import { Button } from '@/components/ui/button';
 import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
-import { getTimingFor } from '@/lib/past-work';
+import { freshPastWork, getTimingFor } from '@/lib/past-work';
 import { getActiveLink } from '@/lib/public-links';
 import { env } from '@/lib/env';
 import { getPublicRequest, getRequestPlaces, PUBLIC_SENDER_NAME } from '@/lib/requests/data';
@@ -25,6 +25,8 @@ export default async function PublicRequestPage({
   params: Promise<{ token: string; id: string }>;
 }) {
   const { token, id } = await params;
+  // The board copy behind suggested dates and past work; refreshed in the background.
+  await freshPastWork();
   const link = await getActiveLink(token);
   const base = `/l/${token}`;
   const { request, type, mode, data } = await getPublicRequest(link.id, id);

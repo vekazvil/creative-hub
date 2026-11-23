@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/request/status-badge';
 import { Button } from '@/components/ui/button';
 import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
-import { getTimingFor } from '@/lib/past-work';
+import { freshPastWork, getTimingFor } from '@/lib/past-work';
 import { env } from '@/lib/env';
 import { latestApproval } from '@/lib/approvals';
 import { getOwnRequest, getRequestPlaces } from '@/lib/requests/data';
@@ -19,6 +19,8 @@ export const metadata: Metadata = { title: 'Request' };
 
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // The board copy behind suggested dates and past work; refreshed in the background.
+  await freshPastWork();
   const { user } = await requireSession();
   const { request, type, mode, data } = await getOwnRequest(id, user.email);
 
