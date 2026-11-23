@@ -3,6 +3,7 @@ import { approverLabel, findApprover, type Approver } from './approvers';
 import { brandLabel, findBrand, type Brand } from './brands';
 import { buildSections, F, isFilled, sectionValue, type FormSection } from './sections';
 import type { FieldDef, FieldValue, RequestFormData, WorkType } from './types';
+import { PM_SKILLS } from './pm-skills';
 import { getWorkType } from './work-types';
 
 export interface BriefRow {
@@ -171,6 +172,11 @@ export function buildBrief(
         row(F.approver),
         { label: 'Requester', value: requester },
         { label: 'Subitems', value: subitemsText(type) },
+        // Answers to the PM agent's questions, so the team sees them with the brief.
+        ...(data.pm?.answered ?? []).map((a, i) => ({
+          label: `PM · ${PM_SKILLS.find((s) => s.id === a.skill)?.name ?? a.skill}${i ? ` (${i + 1})` : ''}`,
+          value: `${a.question}\n${a.answer}`,
+        })),
       ]),
     },
   ];

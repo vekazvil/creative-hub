@@ -93,7 +93,7 @@ function ChatList({ chats, activeId, onDelete, onPick }: Props & { onPick?: () =
           </span>
         </h2>
         <Link
-          href="/chat"
+          href="/chat?new=1"
           onClick={onPick}
           className="inline-flex h-8 items-center gap-1 rounded-full bg-primary px-3 text-[13px] font-medium text-primary-foreground shadow-sm transition-transform hover:scale-[1.03] active:scale-95"
         >

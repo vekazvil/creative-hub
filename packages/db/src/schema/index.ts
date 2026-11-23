@@ -7,3 +7,6 @@ export * from './brands';
 export * from './chats';
 export * from './public-links';
 export * from './approvers';
+export * from './guest-access';
+export * from './team-status';
+export * from './past-work';

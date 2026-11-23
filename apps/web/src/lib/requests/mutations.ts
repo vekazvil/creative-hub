@@ -8,6 +8,8 @@ import {
   getWorkType,
   missingRequired,
   noticeCheck,
+  uncheckedAnswers,
+  blockingPmQuestions,
   type GeneratedForm,
   type Priority,
   type RequestFormData,
@@ -15,7 +17,7 @@ import {
   type WorkType,
 } from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import { getDb } from '../db';
 import { processJobsAfterResponse } from '../jobs';
@@ -110,6 +112,19 @@ export async function writeDraft(id: string, data: RequestFormData) {
 }
 
 /**
+ * Writes one server-owned key of the draft (the agents' results) without touching the rest, so
+ * two agents finishing at the same time can't overwrite each other or the requester's answers.
+ */
+export async function writeDraftKey(id: string, key: 'assist' | 'pm', value: unknown) {
+  await getDb()
+    .update(requests)
+    .set({
+      draft: sql`jsonb_set(${requests.draft}, ${`{${key}}`}::text[], ${JSON.stringify(value)}::jsonb)`,
+    })
+    .where(eq(requests.id, id));
+}
+
+/**
  * Turns a complete draft into brief version 1. Under 5 working days it waits for approval,
  * otherwise the project creation job is queued.
  */
@@ -121,11 +136,19 @@ export async function submitDraft(
     data: RequestFormData;
   },
   actorEmail: string,
+  /** For a public link: the person who gave their email becomes requester and sender. */
+  opts: { requesterEmail?: string } = {},
 ) {
   const { request, type, mode, data } = r;
   const missing = missingRequired(buildSections(type, mode, data), data);
-  if (missing.length > 0) {
-    return { ok: false as const, missing: missing.map((m) => m.label) };
+  const unchecked = uncheckedAnswers(data);
+  const pmOpen = blockingPmQuestions(data);
+  if (missing.length > 0 || unchecked.length > 0 || pmOpen.length > 0) {
+    return {
+      ok: false as const,
+      missing: [...missing.map((m) => m.label), ...pmOpen.map((q) => q.question)],
+      unchecked: unchecked.length,
+    };
   }
 
   const notice = noticeCheck([
@@ -145,7 +168,16 @@ export async function submitDraft(
     });
     await tx
       .update(requests)
-      .set({ status: nextStatus, currentBriefVersion: 1, submittedAt: new Date() })
+      .set({
+        status: nextStatus,
+        currentBriefVersion: 1,
+        submittedAt: new Date(),
+        ...(opts.requesterEmail && {
+          requesterEmail: opts.requesterEmail,
+          submittedByEmail: opts.requesterEmail,
+          draft: data as unknown as Record<string, unknown>,
+        }),
+      })
       .where(eq(requests.id, request.id));
     await tx.insert(events).values({
       requestId: request.id,

@@ -13,7 +13,16 @@ import { fieldErrors, signInSchema, type FieldErrors } from '@/lib/validation';
 
 type Values = { email: string; password: string };
 
-export function LoginForm({ next, passwordReset }: { next?: string; passwordReset?: boolean }) {
+export function LoginForm({
+  next,
+  passwordReset,
+  guestHref,
+}: {
+  next?: string;
+  passwordReset?: boolean;
+  /** The public request link, for people without an account. */
+  guestHref?: string;
+}) {
   const router = useRouter();
   const [values, setValues] = useState<Values>({ email: '', password: '' });
   const [errors, setErrors] = useState<FieldErrors<Values>>({});
@@ -102,6 +111,16 @@ export function LoginForm({ next, passwordReset }: { next?: string; passwordRese
           Sign in
         </Button>
       </form>
+      {guestHref && (
+        <div className="mt-7 border-t border-border pt-6 text-center">
+          <p className="text-[15px] text-muted-foreground">
+            No account, but need something from the creative team?
+          </p>
+          <Button asChild variant="secondary" className="mt-3 w-full">
+            <Link href={guestHref}>Send a request without signing in</Link>
+          </Button>
+        </div>
+      )}
     </AuthShell>
   );
 }

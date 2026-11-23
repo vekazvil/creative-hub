@@ -4,6 +4,8 @@ import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 
+import { BriefTips } from '@/components/request/brief-tips';
+import { appendSpoken, VoiceButton } from '@/components/request/voice-button';
 import { Button } from '@/components/ui/button';
 
 import { routeDescription } from './requests/actions';
@@ -24,11 +26,11 @@ export function DescribeBox() {
   }
 
   return (
-    <section className="mt-8 rounded-3xl bg-card p-5 shadow-(--shadow-card)">
-      <h2 className="text-[19px] font-semibold">Not sure where to start?</h2>
+    <section className="rounded-3xl bg-card p-5 shadow-(--shadow-card)">
+      <h3 className="text-[19px] font-semibold">Not sure where to start?</h3>
       <p className="mt-1 text-[15px] text-muted-foreground">
-        Tell us in your own words. We’ll open the right form, find your request, or help you in a
-        chat.
+        Tell us in your own words, typed or spoken. We’ll open the right form, find your request, or
+        help you in a chat.
       </p>
 
       <form
@@ -74,11 +76,20 @@ export function DescribeBox() {
               Not sure at all? Just say so, and we’ll help you figure it out.
             </p>
           )}
-          <Button type="submit" loading={pending} disabled={!text.trim()}>
-            Take me there
-            <ArrowRight aria-hidden />
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <VoiceButton
+              onText={(spoken) => {
+                setText((t) => appendSpoken(t, spoken));
+                setError(undefined);
+              }}
+            />
+            <Button type="submit" loading={pending} disabled={!text.trim()}>
+              Take me there
+              <ArrowRight aria-hidden />
+            </Button>
+          </div>
         </div>
+        <BriefTips />
       </form>
     </section>
   );

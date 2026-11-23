@@ -8,14 +8,31 @@ import {
   type RequestMode,
 } from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
-import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 
 import { getDb } from '../db';
 import { addDays, PAGE_SIZE, TABS, type RequestFilters, type TabId } from './filters';
+import { BLOCKED_LABEL, OPEN_GROUPS, OPEN_STATUSES, type OpenGroupId } from './groups';
 
-const { requests, publicLinks } = schema;
+const { requests, publicLinks, operations, projects, teamStatuses } = schema;
 
 /** Requests someone may see: they asked for it, sent it, or it came through their public link. */
 function visibleTo(email: string) {
@@ -60,10 +77,50 @@ export const formDataSchema = z.object({
   meta: z
     .record(
       z.string(),
-      z.object({ source: z.enum(['chat', 'notes', 'ai']), note: z.string().max(500).optional() }),
+      z.object({
+        source: z.enum(['chat', 'notes', 'ai']),
+        note: z.string().max(500).optional(),
+        checked: z.boolean().optional(),
+        original: z.string().max(20_000).optional(),
+      }),
     )
     .optional(),
   form: storedFormSchema.optional(),
+  contact: z.object({ name: z.string().max(200), email: z.string().max(320) }).optional(),
+  pm: z
+    .object({
+      fingerprint: z.string().max(64),
+      questions: z
+        .array(
+          z.object({
+            id: z.string().max(100),
+            skill: z.string().max(100),
+            question: z.string().max(2_000),
+            why: z.string().max(2_000),
+            blocking: z.boolean(),
+          }),
+        )
+        .max(20),
+      answered: z
+        .array(
+          z.object({
+            skill: z.string().max(100),
+            question: z.string().max(2_000),
+            answer: z.string().max(2_000),
+          }),
+        )
+        .max(50),
+    })
+    .optional(),
+  assist: z
+    .object({
+      fingerprint: z.string().max(64),
+      summary: z.string().max(4_000),
+      rewrites: z
+        .array(z.object({ fieldId: z.string().max(200), text: z.string().max(20_000) }))
+        .max(20),
+    })
+    .optional(),
 });
 
 export function emptyFormData(typeId: string, notes?: string): RequestFormData {
@@ -116,6 +173,18 @@ export async function getPublicRequest(linkId: string, id: string) {
   return withType(row);
 }
 
+/** Sent requests someone may see, newest first: the ones whose Monday state we show. */
+export async function sentRequestIds(email: string) {
+  const rows = await getDb()
+    .select({ id: requests.id })
+    .from(requests)
+    .where(and(visibleTo(email), notInArray(requests.status, ['draft', 'cancelled', 'rejected'])))
+    .orderBy(desc(requests.submittedAt))
+    .limit(100);
+  return rows.map((r) => r.id);
+}
+
+/** Drafts and open requests for Home, last touched first. Closed ones are left out. */
 export async function listOwnRequests(email: string) {
   return getDb()
     .select({
@@ -130,12 +199,47 @@ export async function listOwnRequests(email: string) {
       firstDraftOn: requests.firstDraftOn,
       finalFilesOn: requests.finalFilesOn,
       publicLinkId: requests.publicLinkId,
+      teamPhase: teamStatuses.phase,
+      teamStatusLabel: teamStatuses.statusLabel,
+      teamPeople: teamStatuses.people,
+      teamSummary: teamStatuses.commentSummary,
     })
     .from(requests)
-    .where(visibleTo(email))
+    .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
+    .where(
+      and(
+        visibleTo(email),
+        notInArray(requests.status, ['cancelled', 'rejected']),
+        // Work the team delivered or cancelled on Monday is closed: Archived only.
+        sql`coalesce(${teamStatuses.phase}, '') not in ('delivered', 'cancelled')`,
+      ),
+    )
     .orderBy(desc(requests.updatedAt))
-    .limit(100);
+    .limit(200);
 }
+
+/** Monday statuses that mean "stuck", as a Postgres regex (same as BLOCKED_LABEL). */
+const BLOCKED_RE = BLOCKED_LABEL.source;
+
+/** The request's group on the page, as in `groupOf`: 0 Blocked … 3 In progress. */
+const groupRank = sql<number>`case
+  when ${requests.status} = 'failed' or coalesce(${teamStatuses.statusLabel}, '') ~* ${BLOCKED_RE} then 0
+  when ${requests.status} = 'pending_approval' then 1
+  when ${teamStatuses.phase} = 'waiting_on_you' then 2
+  else 3 end`;
+
+/**
+ * The tab a request belongs to. Archived: not approved, or delivered or cancelled on the team's
+ * Monday board. Deleted drafts (cancelled) are in no tab.
+ */
+const tabOf = sql<string>`case
+  when ${requests.status} = 'draft' then 'drafts'
+  when ${requests.status} = 'rejected' or ${teamStatuses.phase} in ('delivered', 'cancelled') then 'archived'
+  when ${requests.status} in (${sql.join(
+    OPEN_STATUSES.map((st) => sql`${st}`),
+    sql`, `,
+  )}) then 'active'
+  end`;
 
 /** Conditions for the filters menu: work types, brands and the final files date. */
 function filterConditions(f: RequestFilters, today: string): SQL[] {
@@ -162,27 +266,42 @@ export async function queryOwnRequests(
   const db = getDb();
   const mine = and(visibleTo(email), ne(requests.status, 'cancelled'))!;
   const filtered = and(mine, ...filterConditions(opts.filters, opts.today))!;
-  const statuses = TABS.find((t) => t.id === opts.tab)!.statuses;
-  const inTab = statuses ? and(filtered, inArray(requests.status, [...statuses]))! : filtered;
+  const inTab = and(filtered, sql`${tabOf} = ${opts.tab}`)!;
+  // Open requests: most pressing group first, then the nearest deadline, so what matters
+  // stays on the first page. Drafts and archived: last touched first.
+  const order =
+    opts.tab === 'active'
+      ? [
+          asc(groupRank),
+          sql`${requests.finalFilesOn} asc nulls last`,
+          desc(requests.updatedAt),
+          desc(requests.id),
+        ]
+      : [desc(requests.updatedAt), desc(requests.id)];
 
-  const [byStatus, types, brands] = await Promise.all([
+  const [byTabGroup, types, brands] = await Promise.all([
     db
-      .select({ status: requests.status, n: count() })
+      .select({ tab: tabOf, group: groupRank, n: count() })
       .from(requests)
+      .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
       .where(filtered)
-      .groupBy(requests.status),
+      // By position: the same expressions with parameters wouldn't match in GROUP BY.
+      .groupBy(sql`1`, sql`2`),
     db.selectDistinct({ id: requests.workType }).from(requests).where(mine),
     db.selectDistinct({ id: requests.brandCode }).from(requests).where(mine),
   ]);
 
   const tabCounts = Object.fromEntries(
-    TABS.map((t) => [
-      t.id,
-      byStatus
-        .filter((r) => !t.statuses || (t.statuses as readonly string[]).includes(r.status))
+    TABS.map((t) => [t.id, byTabGroup.filter((r) => r.tab === t.id).reduce((n, r) => n + r.n, 0)]),
+  ) as Record<TabId, number>;
+  const groupCounts = Object.fromEntries(
+    OPEN_GROUPS.map((g, i) => [
+      g.id,
+      byTabGroup
+        .filter((r) => r.tab === 'active' && Number(r.group) === i)
         .reduce((n, r) => n + r.n, 0),
     ]),
-  ) as Record<TabId, number>;
+  ) as Record<OpenGroupId, number>;
   const total = tabCounts[opts.tab];
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(opts.page, pages);
@@ -200,10 +319,15 @@ export async function queryOwnRequests(
       firstDraftOn: requests.firstDraftOn,
       finalFilesOn: requests.finalFilesOn,
       publicLinkId: requests.publicLinkId,
+      teamPhase: teamStatuses.phase,
+      teamStatusLabel: teamStatuses.statusLabel,
+      teamPeople: teamStatuses.people,
+      teamSummary: teamStatuses.commentSummary,
     })
     .from(requests)
+    .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
     .where(inTab)
-    .orderBy(desc(requests.updatedAt), desc(requests.id))
+    .orderBy(...order)
     .limit(PAGE_SIZE)
     .offset((page - 1) * PAGE_SIZE);
 
@@ -213,7 +337,52 @@ export async function queryOwnRequests(
     page,
     pages,
     tabCounts,
+    /** Open requests per group under the same filters, for the group headings. */
+    groupCounts,
     typeIds: types.map((t) => t.id),
     brandCodes: brands.map((b) => b.id).filter((c): c is string => !!c),
+  };
+}
+
+/**
+ * Where a sent request lives outside Creative Hub: its project number and the links to the
+ * Monday item and the Drive folder, once the jobs have made them.
+ */
+export async function getRequestPlaces(requestId: string, mondayAccountUrl?: string) {
+  const db = getDb();
+  const [ops, [project]] = await Promise.all([
+    db
+      .select({
+        operation: operations.operation,
+        externalId: operations.externalId,
+        response: operations.response,
+      })
+      .from(operations)
+      .where(and(eq(operations.requestId, requestId), eq(operations.status, 'succeeded'))),
+    db
+      .select({ number: projects.number })
+      .from(projects)
+      .where(eq(projects.requestId, requestId))
+      .limit(1),
+  ]);
+  const op = (name: string) => ops.find((o) => o.operation === name && o.externalId);
+  const monday = op('monday.item');
+  const drive = op('drive.folder');
+  const boardId = monday?.response?.boardId;
+  const base = mondayAccountUrl?.replace(/\/+$/, '');
+  return {
+    projectNumber: project?.number,
+    mondayUrl:
+      monday && base && (typeof boardId === 'string' || typeof boardId === 'number')
+        ? `${base}/boards/${boardId}/pulses/${monday.externalId}`
+        : undefined,
+    /** The item exists, even when we have no address to link it. */
+    onMonday: !!monday,
+    driveUrl: drive ? `https://drive.google.com/drive/folders/${drive.externalId}` : undefined,
+    /** The project's Slack channel, once the Slack step exists (it stores the channel's url). */
+    slackUrl: (() => {
+      const url = op('slack.channel')?.response?.url;
+      return typeof url === 'string' && /^https:\/\//.test(url) ? url : undefined;
+    })(),
   };
 }

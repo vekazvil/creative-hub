@@ -109,6 +109,6 @@ export function applyPrefill(
 /** Answers the requester hasn't checked yet: filled from the notes or suggested, never edited. */
 export function uncheckedAnswers(data: RequestFormData): string[] {
   return Object.entries(data.meta ?? {})
-    .filter(([id, m]) => m.source !== 'chat' && id in data.values)
+    .filter(([id, m]) => m.source !== 'chat' && !m.checked && id in data.values)
     .map(([id]) => id);
 }

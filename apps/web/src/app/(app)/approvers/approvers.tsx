@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-import { createApprover, deleteApprover, editApprover } from './actions';
+import { createApprover, deleteApprover, editApprover, importFromMonday } from './actions';
 
 export function AddApprover() {
   const [name, setName] = useState('');
@@ -204,4 +204,29 @@ function initials(name: string) {
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
     .join('');
+}
+
+/** Brings in the people from the team's Monday account, the same list as Monday's people picker. */
+export function ImportFromMonday() {
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="secondary"
+      loading={pending}
+      onClick={() =>
+        start(async () => {
+          const res = await importFromMonday();
+          if (!res.ok) toast.error(res.error);
+          else
+            toast.success(
+              res.added
+                ? `Added ${res.added} ${res.added === 1 ? 'person' : 'people'} from Monday.`
+                : 'Everyone from Monday is already on the list.',
+            );
+        })
+      }
+    >
+      Import from Monday
+    </Button>
+  );
 }

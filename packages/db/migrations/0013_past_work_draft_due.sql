@@ -1,0 +1,1 @@
+ALTER TABLE "past_work" ADD COLUMN "draft_due" date;

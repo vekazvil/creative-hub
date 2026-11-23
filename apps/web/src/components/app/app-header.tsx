@@ -6,7 +6,14 @@ import { Logo } from '@/components/brand/logo';
 import { NavLink } from './nav-link';
 import { UserMenu } from './user-menu';
 
-export function AppHeader({ user }: { user: { name: string; email: string } }) {
+export function AppHeader({
+  user,
+  toApprove = 0,
+}: {
+  user: { name: string; email: string };
+  /** Urgent requests waiting for a decision, shown on the To approve link. */
+  toApprove?: number;
+}) {
   return (
     <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-background/90 backdrop-blur-xl backdrop-saturate-150 dark:border-white/10">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-8 px-4 sm:px-6">
@@ -20,6 +27,14 @@ export function AppHeader({ user }: { user: { name: string; email: string } }) {
           <NavLink href="/chat">Chat</NavLink>
           <NavLink href="/requests">My requests</NavLink>
           <NavLink href="/links">Public links</NavLink>
+          <NavLink href="/approvals">
+            To approve
+            {toApprove > 0 && (
+              <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-[#ff9500] px-1.5 text-[11px] font-semibold text-white tabular-nums">
+                {toApprove}
+              </span>
+            )}
+          </NavLink>
           <NavLink href="/approvers">Approvers</NavLink>
         </nav>
         <div className="ml-auto flex items-center gap-3">

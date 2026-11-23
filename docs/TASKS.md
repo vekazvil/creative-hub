@@ -28,6 +28,87 @@ Prototip je pregledan. Prije nego briefovi idu creative timu, flow treba doradit
 - [ ] W.12 Nabor: kopira dio glavnog Monday boarda u postojeći sandbox kao uzorak (ne cijeli board). Treba nam za W.3.
 - [ ] W.13 Admin vilorefoods.com: override `iam.disableServiceAccountKeyCreation` za projekat `creative-hub-514814` i dozvola da se service account doda u Shared Drive. Treba nam za W.4.
 
+## Novi zahtjevi od Vekaza (22. 11.)
+
+Izvor: Vekazove bilješke, 22. 11. 2026. Mijenjaju dio originalnog plana (3.7: requester sad ne ide u kanal, ali Ana i Nabor idu).
+
+- [ ] N.1 **Slack, poslije Drivea:** kad se zahtjev pošalje, bot napravi kanal projekta i doda Anu i Nabora. Agent kasnije odlučuje ko još ide u kanal (po vrsti posla, brendu, timu). Konektor i korak u workeru rade se odmah na fake verziji; pravi kanali čekaju odobren bot i `SLACK_BOT_TOKEN` (Ana, 3.7).
+- [x] N.2 **Email obavezan** za svakoga ko šalje formu, i preko javnog linka. Ime i email se upisuju prije slanja i postaju requester zahtjeva (umjesto „Guest“). Urađeno lokalno 22. 11.: polja u traci za slanje, provjera i na serveru, ime i email idu u brief verziju (`contact`).
+- [x] N.3 **Project manager agent:** kad requester s Detailsa pređe na pregled (Check and send), agent pročita brief i postavi dodatna pitanja koja PM inače pita. Glavni kriterij je **budžet**. Jill je approver. Ostale kriterije klijent tek šalje. Urađeno lokalno 22. 11.: pravila su „vještine“ u `packages/core/src/forms/pm-skills.ts` (budžet, isporuke i specifikacije, rokovi, odobrenja, claims i legal, publika i kanal, jezik, asseti, produkcija i dostava, uspjeh); klijentov kriterij je novi unos u toj listi. Agent pita najviše 4 pitanja, budžet prvi i obavezan („Not sure yet“ je odgovor), ne pita ono što forma već pita i ne ponavlja odgovoreno. Odgovori idu u brief (sekcija E, „PM · …“). **Otvoreno:** šta Jill odobrava (pitati Vekaza).
+- [x] N.4 **Status za requestera s javnog linka:** poslije slanja requester može ući i pitati AI dokle je njegov projekat. Pristup bez lozinke: email + jednokratni kod. Vidi samo svoje zahtjeve i svoj chat, ništa drugo u aplikaciji. Urađeno lokalno 23. 11.: `/track` (email → 6-cifreni kod, 10 min, 5 pokušaja, 3 koda / 15 min; prijava traje 7 dana i važi samo za `/track`), kartice zahtjeva i status chat (`status_reply`, 30 pitanja dnevno). Migracija `0010_guest_access` (tabele `guest_codes`, `status_messages`). **Čeka 3.8:** dok email nije spojen, kod se lokalno i na stagingu pokazuje na ekranu („Demo“), a u produkciji prijava kodom ne radi. AI zna samo naše podatke (poslan, broj projekta, na Mondayu, rokovi); pravi napredak tima dolazi s čitanjem Mondaya (F3.1).
+
+## Feedback V2 · taskovi (W.8)
+
+Izvor: „Feedback - V2: full flow, screen by screen“ od 19. 11. Plan, procjene i pitanja za klijenta: `docs/FEEDBACK_V2_PLAN.md`.
+Oznaka u zagradi je ekran iz feedbacka. Faza 1 i 2 ne traže migraciju baze; Faza 3 traži.
+
+**Faza 1 · UI bez zavisnosti** (urađeno lokalno 19. 11., još nije commitano ni na stagingu)
+
+- [x] F1.1 (E1) Sign in: link „nemam nalog“ koji vodi na stalni javni link. Token u `GUEST_LINK_TOKEN`.
+- [x] F1.2 (E2) Home: ukloniti karticu „Describe it in a chat“. Ostaju „New request“ i „Not sure where to start“.
+- [x] F1.3 (E2) Home: otvoreni zahtjevi s tagovima i statusima iznad ulaza, grupisani Blocked / Pending / In progress iz naših statusa.
+- [x] F1.4 (E3) My requests: male kartice grupisane po statusu umjesto liste.
+- [x] F1.5 (E3) My requests: „In progress“ prvi tab, Drafts manje istaknut, bez „All“, zatvoreni samo pod „Archived“.
+- [x] F1.6 (E3) My requests: najvažnije na vrhu (blokirano, pa najbliži rok).
+- [x] F1.7 (E4) Glasovni unos u polju za opis (Web Speech API: Chrome, Edge, Safari).
+- [x] F1.8 (E4) Kratke upute za dobar brief uz polje za opis.
+- [x] F1.9 (E5) Chat tab otvara zadnji razgovor umjesto praznog ekrana koji ponavlja Home; „New“ počinje novi.
+- [x] F1.10 (E6) Forma: „Dates and approval“ prva sekcija.
+- [x] F1.11 (E6) Forma: Co-brands van forme.
+- [x] F1.12 (E6) Forma: Key message obavezno. Već je bilo obavezno.
+- [x] F1.13 (E6) Forma: više referentnih linkova, jedan po redu.
+- [ ] F1.14 (E6) Pregled svih vrsta posla: jasniji naslov sekcije vrste i izbacivanje nepotrebnih polja. Čeka prijedlog pitanja za izbacivanje (W.10).
+- [x] F1.15 (E8) Request sent: Monday i Drive link kad postoje, i dvije akcije (svi zahtjevi, novi zahtjev). Slack link čeka 3.7. Monday link traži `MONDAY_ACCOUNT_URL`.
+
+**Faza 2 · Agent bez historije** (urađeno lokalno 22. 11., testirano preko javnog linka; još nije commitano ni na stagingu)
+
+- [x] F2.1 (E4) Dopuna kratkih pojmova dok korisnik piše: čipovi s vrstom posla i brendom na „What do you need?“ (`describeHints`, bez AI poziva). Klik na vrstu otvara formu s bilješkama.
+- [x] F2.2 (E7) Agent prvi kaže šta zahtjev jeste: sažetak na vrhu „Check and send“ (`review_assist`, keširan u draftu dok se odgovori ne promijene).
+- [x] F2.3 (E7) Lista „ovo sam popunio ja, provjeri“ s dugmetom „They’re right“; slanje čeka potvrdu (i na serveru, `submitDraft`).
+- [x] F2.4 (E7) Preporučeni brief: jasnija formulacija za naslov, cilj, publiku, poruku i izmjene; „Use this“ / „Keep mine“. Original ostaje u `meta.original`, pa ide i u brief verziju.
+- [x] F2.5 (E7) „What happens next“ prema uključenim integracijama (`integrationsOn()`), s listom onoga što još nije spojeno.
+
+**Faza 3 · Monday kontekst (traži migraciju; veže se na W.5 i W.6)**
+
+- [ ] F3.1 Čitanje Master Boarda u našu bazu: status, vrsta, brend, datumi, osoba, zadnji update. Samo čitanje.
+- [ ] F3.2 Mapiranje Monday statusa na Pending / In progress / For review / Blocked / Closed. Čeka listu statusa od Nabora.
+- [x] F3.3 (E2, E3) Prave grupe statusa i „For review“ na Home i My requests; završeni projekti u „Archived“. Urađeno lokalno 23. 11. (`lib/requests/groups.ts` i isto pravilo u SQL-u u `data.ts`): Blocked = `failed` ili Monday Stuck / Missing Info; Pending = čeka odobrenje; For review = tim čeka requestera (For Feedback, Requester Review, grupa Revisions by Requester); ostalo In progress. Delivered / Cancelled na Mondayu ide u Archived.
+- [x] F3.4 (E2) „Ko čeka šta“: zadnji update i osoba na kartici. Urađeno lokalno 23. 11.: Monday se čita kad requester otvori Home, My requests ili `/track`, ili pita status chat (samo čitanje, jednim pozivom za sve njegove zahtjeve), ako je spremljeno stanje starije od 5 min; stranica čeka najviše 1,5 s, a sažetak novog komentara ide poslije odgovora. Stanje se čuva u `team_statuses` (migracija `0011`). Nema pozadinskog čitanja; za buduće obavijesti („tim čeka tebe“) trebaće rjeđe pozadinsko čitanje ili Monday webhook. Faza iz grupe i statusa, ljudi iz „🙋 Responsible“, zadnji komentar čovjeka (bez „Short Details“, „Project Meeting Sync“ i automatizacija) sažet AI-jem u jednu rečenicu. Prikaz na karticama (Home, My requests) i na `/track`, a status chat ga koristi. Subitemi se ne koriste: na pravom boardu skoro svi stoje na „On Review“. **Pitati Nabora:** da li grupa „Revisions / Adjustments by Requester“ uvijek znači „čeka requestera“.
+- [x] F3.5 (E4) Kartice ranijih radova iste vrste. Urađeno lokalno 23. 11.: kopija pravog Master Boarda (`MONDAY_HISTORY_BOARD_ID`, samo čitanje) u `past_work` (migracija `0012`), osvježava se poslije odgovora kad je starija od 6 h i neko otvori „What do you need?“. Vrsta posla iz kategorije i naziva (ključne riječi, cijele riječi), brend iz broja projekta ili kolone Brand; 444/556 itema svrstano. Kartice „Done before“ (do 6, njihov brend prvi, najnovije prvo) s linkom na fajlove, Drive ili Monday. Samo za prijavljene, ne na javnom linku.
+- [ ] F3.6 (E7) „Ovo je već rađeno“ s linkom.
+- [x] F3.7 (E6) Prijedlog datuma iz stvarnog trajanja, s obrazloženjem. Urađeno lokalno 23. 11.: medijana radnih dana (Texas) od kreiranja itema do Draft Due i Final Deadline po vrsti posla, iz kopije pravog boarda (`past_work`, migracija `0013` dodaje `draft_due`); najmanje 5 projekata, inače bez prijedloga. Prazni datumi se sami popune kao „AI suggestion“ (requester ih potvrđuje na pregledu); ako requester da svoj rok, prvi draft se predloži prema njemu, a kraći rok od uobičajenog se označi. Napomena: to su planirani rokovi s boarda, ne datumi stvarnog završetka.
+- [ ] F3.8 (E6) Priority i Creative freedom kao prijedlozi, s napomenom kad korisnik odstupi.
+- [ ] F3.9 (E7) Obavijest na timelineu: moguće ili nije moguće, s preporukom.
+- [ ] F3.10 (E7) Opterećenje tima.
+
+**Poslije prelaska ili blokirano**
+
+- [ ] F4.1 (E2) „Nabor ti je pisao na Slacku“ na kartici. Čeka Slack bot i odluku o čitanju poruka.
+- [ ] F4.2 (E4) Agent pita ljude na Slacku i sam nađe zadnji rad. Čeka Slack bot.
+- [ ] F4.3 (E4) Preporuka templatea. Čeka listu templatea od klijenta i Drive (W.4).
+- [ ] F4.4 (E8) Slack link na „Request sent“. Čeka 3.7.
+- [ ] F4.5 (E9–E14) Feedback za ove ekrane još nije stigao.
+
+## Integracije · gdje smo (19. 11.)
+
+**Monday (W.3)**
+
+- Radi: worker pravi item na Master Boardu (sandbox `18440211929` u VH_Sandbox), grupa 📥 Brief & Planning, kolone iz briefa, subitemi Copy / Design / Review / Deployment. Posao kreće odmah nakon Send; `/api/jobs/run` radi ponovne pokušaje.
+- Fali: lista asseta s količinom i dimenzijama (opcija A: subitemi; kampanje: poseban asset board, čeka potvrdu pravila).
+- Fali: prelazak na pravi Master Board.
+- Fali: čitanje s Mondaya (statusi, historija) — F3.1.
+- Fali: GitHub Actions secreti za pokušaje svakih 5 min (sada Vercel Cron dnevno).
+- Čekamo: W.12 (Nabor kopira uzorak boarda), lista 23 automatizacije (2.10).
+- Pravilo: na Mondayu se nikad ništa ne briše.
+
+**Google Drive (W.4)**
+
+- Radi (kod): folder projekta u folderu branda, brief PDF i uploadi u `Briefing and Assets`. Shared Drive `Creative Hub (test)` postoji.
+- Blokirano: org politika zabranjuje ključ za service account. Čekamo W.13, ili prelazimo na pristup bez ključa. Detalji: `docs/GOOGLE_DRIVE_TEST.md`.
+- Fali: provjera od kraja do kraja na stagingu kad pristup stigne; brief iz Google Docs templatea (2.8).
+
+**Slack i email:** nisu počeli (3.7, 3.8). Slack čeka odobrenje bota.
+
 ## Sedmica 1 · 2.–6. 11. · Setup
 
 Kostur i jezgro na stagingu, svi pristupi se traže prvog dana. Kapija 1 je 6. 11.: test workspace, developer pristup i OpenAI ključ.
@@ -107,7 +188,7 @@ Forma dobija AI pomoć i pravila za hitno, slične projekte, Slack i email. Kapi
 - [ ] 3.2 Testovi za popunu: tekst bez datuma ostavlja datum prazan, i AI ne dodaje ništa što requester nije napisao.
 - [ ] 3.3 Lista „šta fali“ uz formu, s linkom na svako prazno obavezno polje.
 - [ ] 3.4 Slični projekti preko pg_trgm i full-texta nad projects, uz izbor „ažuriraj postojeći“ ili „ovo je novo“. Ažuriranje ne pravi novi broj.
-- [ ] 3.5 Hitno: rok kraći od 5 radnih dana čeka odobrenje Ane ili Nabora u approvals, a oni dobiju obavijest.
+- [x] 3.5 Hitno: rok kraći od 5 radnih dana čeka odobrenje Ane ili Nabora u approvals, a oni dobiju obavijest. Urađeno lokalno 23. 11. (za demo): stranica „To approve“ (`/approvals`) s brojačem u meniju, brief na klik, Approve (ide u outbox → Monday) ili Don’t approve s obaveznim komentarom; odluka u `approvals` i `events`; requester vidi ishod i komentar (stranica zahtjeva, `/track`, status chat). Ko odobrava: `URGENT_APPROVERS` (prazno = svako prijavljen, demo). **Fali:** obavijest emailom/Slackom (čeka 3.8/3.7); odluka ko odobrava (Ana, Nabor, Jill?).
 - [ ] 3.6 Slanje u ime drugoga: PM bira requestera, a zahtjev pamti ko ga je poslao.
 - [ ] 3.7 Slack konektor: kanal po projektu za creative tim, bez requestera. Treba odobren bot.
 - [ ] 3.8 Email requesteru s linkovima, preko Graph sendMail ili Gmaila, po odgovoru o prijavi.

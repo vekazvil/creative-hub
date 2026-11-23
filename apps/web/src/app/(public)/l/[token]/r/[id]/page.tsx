@@ -1,15 +1,19 @@
 import { CUSTOM_TYPE_ID } from '@creative-hub/core';
+import { integrationsOn } from '@creative-hub/jobs';
 import { CheckCircle2, Clock } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { RequestForm } from '@/components/request/request-form';
+import { RequestPlaces } from '@/components/request/request-places';
 import { PUBLIC_STEPS } from '@/components/request/steps';
 import { Button } from '@/components/ui/button';
 import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
+import { getTimingFor } from '@/lib/past-work';
 import { getActiveLink } from '@/lib/public-links';
-import { getPublicRequest, PUBLIC_SENDER_NAME } from '@/lib/requests/data';
+import { env } from '@/lib/env';
+import { getPublicRequest, getRequestPlaces, PUBLIC_SENDER_NAME } from '@/lib/requests/data';
 
 import { savePublicDraft } from '../../actions';
 
@@ -32,6 +36,7 @@ export default async function PublicRequestPage({
         requestId={id}
         uploadUrl={`/api/requests/${id}/uploads?token=${encodeURIComponent(token)}`}
         type={type}
+        timing={await getTimingFor(type, data)}
         mode={mode}
         initial={data}
         requester={PUBLIC_SENDER_NAME}
@@ -48,6 +53,7 @@ export default async function PublicRequestPage({
   }
 
   const waiting = request.status === 'pending_approval';
+  const places = await getRequestPlaces(id, env().MONDAY_ACCOUNT_URL || undefined);
   return (
     <main className="mx-auto max-w-2xl px-4 py-16 sm:px-6">
       <div className="rounded-3xl bg-card p-8 shadow-(--shadow-card) sm:p-10">
@@ -68,6 +74,7 @@ export default async function PublicRequestPage({
           {[
             ['Title', request.title ?? 'Untitled'],
             ['Type', `${type.name}${mode === 'update' ? ' · update' : ''}`],
+            ...(data.contact ? [['Sent by', `${data.contact.name} (${data.contact.email})`]] : []),
           ].map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
               <dt className="text-muted-foreground">{k}</dt>
@@ -75,11 +82,25 @@ export default async function PublicRequestPage({
             </div>
           ))}
         </dl>
+        <RequestPlaces
+          places={places}
+          waiting={waiting}
+          integrations={{ ...integrationsOn(), slack: false }}
+        />
         <p className="mt-6 text-sm text-muted-foreground">
-          Keep this page’s link to come back to it.
+          Follow it any time: sign in with your email and a code, and ask where it is.
         </p>
-        <div className="mt-8">
+        <div className="mt-8 flex flex-wrap gap-2">
           <Button asChild>
+            <Link
+              href={
+                data.contact ? `/track?email=${encodeURIComponent(data.contact.email)}` : '/track'
+              }
+            >
+              Follow this request
+            </Link>
+          </Button>
+          <Button asChild variant="secondary">
             <Link href={base}>Start another request</Link>
           </Button>
         </div>

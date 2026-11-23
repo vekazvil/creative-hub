@@ -5,9 +5,27 @@ import { getWorkType, orderedWorkTypes } from './work-types';
 
 // Keyword-based stand-in for the AI type suggestion when OpenAI is not connected.
 const KEYWORDS: Record<string, string[]> = {
-  sell: ['sell sheet', 'spec sheet', 'one-pager', 'one pager', 'sellsheet'],
+  sell: [
+    'sell sheet',
+    'spec sheet',
+    'one-pager',
+    'one pager',
+    'sellsheet',
+    'sales sheet',
+    'product sheet',
+  ],
   ads: ['ad ', ' ad.', 'advert', 'billboard', 'ooh', 'magazine', 'print ad', 'paid digital'],
-  pack: ['label', 'packaging', 'dieline', 'jar', 'can ', 'pouch', 'sku label'],
+  pack: [
+    'label',
+    'packaging',
+    'package',
+    'dieline',
+    'jar',
+    'can ',
+    'pouch',
+    'sku label',
+    'upc barcode',
+  ],
   event: [
     'expo',
     'trade show',
@@ -22,7 +40,18 @@ const KEYWORDS: Record<string, string[]> = {
   deck: ['deck', 'presentation', 'slides', 'powerpoint', 'line review'],
   video: ['video', 'animation', 'film', 'spot', 'cutdown', 'reel video', 'sizzle'],
   social: ['social', 'instagram', 'facebook', 'tiktok', 'post', 'stories', 'giveaway'],
-  pos: ['pos', 'pop ', 'shelf', 'endcap', 'display', 'shipper', 'in-store', 'wobbler', 'stopper'],
+  pos: [
+    'pos',
+    'pop ',
+    'shelf',
+    'endcap',
+    'display',
+    'shipper',
+    'in-store',
+    'wobbler',
+    'stopper',
+    'easel',
+  ],
   ecom: [
     'amazon',
     'a+ content',
@@ -32,11 +61,11 @@ const KEYWORDS: Record<string, string[]> = {
     'product images',
     'listing',
   ],
-  photo: ['photo', 'shoot', 'render', 'packshot', '3d'],
+  photo: ['photo', 'photography', 'shoot', 'render', 'packshot', '3d'],
   merch: ['t-shirt', 'tshirt', 'shirt', 'tote', 'merch', 'bandana', 'promo item'],
   email: ['email', 'newsletter', 'mailchimp'],
   print: ['flyer', 'coupon', 'calendar', 'brochure', 'postcard'],
-  brand: ['brand book', 'guidelines', 'logo', 'brand identity'],
+  brand: ['brand book', 'guidelines', 'logo', 'brand identity', 'brand strategy', 'identity'],
   web: ['website', 'web page', 'landing page', 'portal'],
   campaign: ['campaign', 'launch across', 'several pieces'],
 };
@@ -47,15 +76,27 @@ export interface TypeSuggestion {
   matched: string[];
 }
 
-export function suggestWorkType(notes: string): TypeSuggestion | null {
-  const text = ` ${notes.toLowerCase()} `;
-  let best: TypeSuggestion | null = null;
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A whole word or phrase, also in the plural ("banners", "sell sheets"). */
+const wholeWord = (w: string) => new RegExp(`(^|[^a-z0-9])${escape(w)}s?([^a-z0-9]|$)`);
+
+/** Every type whose keywords appear in the notes, most matches first (ties keep catalog order). */
+export function rankWorkTypes(notes: string): TypeSuggestion[] {
+  const text = notes.toLowerCase();
+  const hits: TypeSuggestion[] = [];
   for (const [id, words] of Object.entries(KEYWORDS)) {
-    const matched = words.filter((w) => text.includes(w)).map((w) => w.trim());
+    // Whole words only: "tent" must not match "content", nor "ad" "ready".
+    const matched = [...new Set(words.map((w) => w.trim().replace(/\.$/, '')))].filter((w) =>
+      wholeWord(w).test(text),
+    );
     const type = getWorkType(id);
-    if (type && matched.length > (best?.matched.length ?? 0)) best = { type, matched };
+    if (type && matched.length) hits.push({ type, matched });
   }
-  return best;
+  return hits.sort((a, b) => b.matched.length - a.matched.length);
+}
+
+export function suggestWorkType(notes: string): TypeSuggestion | null {
+  return rankWorkTypes(notes)[0] ?? null;
 }
 
 /** What the model returns for "Suggest a type" on the new request page. */

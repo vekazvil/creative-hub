@@ -166,3 +166,121 @@ export async function findMondayUserIds(emails: string[]) {
   );
   return new Map(d.users.map((u) => [u.email.toLowerCase(), Number(u.id)]));
 }
+
+export interface MondayItemRead {
+  id: string;
+  groupTitle: string;
+  /** Column text by column title, as shown on the board. */
+  columns: Record<string, string>;
+  /** Newest first. Author null for automations. */
+  updates: { id: string; at: string; author: string | null; text: string }[];
+}
+
+/** Read only: group, column texts and latest updates of up to 100 items. */
+export async function readMondayItems(itemIds: string[]): Promise<MondayItemRead[]> {
+  if (!itemIds.length) return [];
+  const d = await mondayQuery<{
+    items: {
+      id: string;
+      group: { title: string } | null;
+      column_values: { text: string | null; column: { title: string } }[];
+      updates: {
+        id: string;
+        created_at: string;
+        text_body: string | null;
+        creator: { name: string } | null;
+      }[];
+    }[];
+  }>(
+    `query($i:[ID!]){ items(ids:$i, limit:100){ id group{ title } column_values{ text column{ title } } updates(limit:10){ id created_at text_body creator{ name } } } }`,
+    { i: itemIds.slice(0, 100) },
+  );
+  return d.items.map((it) => ({
+    id: it.id,
+    groupTitle: it.group?.title ?? '',
+    columns: Object.fromEntries(it.column_values.map((c) => [c.column.title, c.text ?? ''])),
+    updates: it.updates.map((u) => ({
+      id: u.id,
+      at: u.created_at,
+      author: u.creator?.name ?? null,
+      text: u.text_body ?? '',
+    })),
+  }));
+}
+
+export interface MondayBoardItem {
+  id: string;
+  name: string;
+  createdAt: string;
+  groupTitle: string;
+  /** By column id: the text shown and the raw value (JSON string, e.g. a link's url). */
+  columns: Record<string, { text: string; value: string | null }>;
+}
+
+/** Read only: every item of a board, 500 per page, with the given columns. */
+export async function readMondayBoardItems(
+  boardId: string,
+  columnIds: string[],
+  maxItems = 5_000,
+): Promise<MondayBoardItem[]> {
+  type Page = {
+    cursor: string | null;
+    items: {
+      id: string;
+      name: string;
+      created_at: string;
+      group: { title: string } | null;
+      column_values: { id: string; text: string | null; value: string | null }[];
+    }[];
+  };
+  const fields = `cursor items{ id name created_at group{ title } column_values(ids:$c){ id text value } }`;
+  const first = await mondayQuery<{ boards: { items_page: Page }[] }>(
+    `query($b:[ID!], $c:[String!]){ boards(ids:$b){ items_page(limit:500){ ${fields} } } }`,
+    { b: [boardId], c: columnIds },
+  );
+  const firstPage = first.boards[0]?.items_page;
+  if (!firstPage) throw new MondayError(`Monday board ${boardId} not found or not visible`);
+  const all = [...firstPage.items];
+  let cursor = firstPage.cursor;
+  while (cursor && all.length < maxItems) {
+    const next: { next_items_page: Page } = await mondayQuery<{ next_items_page: Page }>(
+      `query($k:String!, $c:[String!]){ next_items_page(limit:500, cursor:$k){ ${fields} } }`,
+      { k: cursor, c: columnIds },
+    );
+    all.push(...next.next_items_page.items);
+    cursor = next.next_items_page.cursor;
+  }
+  return all.map((it) => ({
+    id: it.id,
+    name: it.name,
+    createdAt: it.created_at,
+    groupTitle: it.group?.title ?? '',
+    columns: Object.fromEntries(
+      it.column_values.map((c) => [c.id, { text: c.text ?? '', value: c.value }]),
+    ),
+  }));
+}
+
+export interface MondayUser {
+  id: string;
+  name: string;
+  email: string;
+  title: string | null;
+}
+
+/** Read only: the account's active people (no guests), with their title. */
+export async function listMondayUsers(): Promise<MondayUser[]> {
+  const d = await mondayQuery<{
+    users: {
+      id: string;
+      name: string;
+      email: string;
+      title: string | null;
+      enabled: boolean;
+      is_guest: boolean;
+    }[];
+  }>(`query{ users(limit:500, kind:non_guests){ id name email title enabled is_guest } }`);
+  return d.users
+    .filter((u) => u.enabled && !u.is_guest && u.email)
+    .map((u) => ({ id: u.id, name: u.name, email: u.email.toLowerCase(), title: u.title || null }));
+}

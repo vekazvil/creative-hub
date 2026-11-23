@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { listMondayUsers } from '@creative-hub/connectors';
 import type { Approver } from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
 import { asc, eq } from 'drizzle-orm';
@@ -71,4 +72,34 @@ export async function updateApprover(id: string, input: Omit<ApproverInput, 'ema
 /** Takes someone off the list. Requests that already name them keep the name. */
 export async function removeApprover(id: string) {
   await getDb().update(approvers).set({ active: false }).where(eq(approvers.id, id));
+}
+
+/**
+ * Adds the people of the team's Monday account to the list (read only on Monday), so the
+ * approver dropdown has the same people as Monday's people picker. New people come in active;
+ * people already on the list keep their state (someone turned off stays off), and only get
+ * Monday's title when they have none. Agents and bots are left out.
+ */
+export async function importApproversFromMonday(by: string) {
+  const people = (await listMondayUsers()).filter(
+    (u) => !/agent|sync|bot/i.test(`${u.name} ${u.title ?? ''}`),
+  );
+  const existing = await getDb()
+    .select({ email: approvers.email, title: approvers.title })
+    .from(approvers);
+  const known = new Map(existing.map((e) => [e.email, e]));
+  let added = 0;
+  for (const u of people) {
+    const had = known.get(u.email);
+    if (!had) {
+      await getDb()
+        .insert(approvers)
+        .values({ name: u.name, email: u.email, title: u.title, active: true, createdByEmail: by })
+        .onConflictDoNothing();
+      added++;
+    } else if (!had.title && u.title) {
+      await getDb().update(approvers).set({ title: u.title }).where(eq(approvers.email, u.email));
+    }
+  }
+  return { added, total: people.length };
 }

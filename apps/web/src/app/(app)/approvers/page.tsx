@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { listActiveApprovers } from '@/lib/approvers';
 import { requireSession } from '@/lib/session';
 
-import { AddApprover, ApproverRow } from './approvers';
+import { AddApprover, ApproverRow, ImportFromMonday } from './approvers';
 
 export const metadata: Metadata = { title: 'Approvers' };
 
@@ -19,6 +19,12 @@ export default async function ApproversPage() {
         keeps their name on requests that already have it.
       </p>
 
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[15px] text-muted-foreground">
+          Same people as on Monday: import them, then turn off anyone who shouldn’t approve.
+        </p>
+        <ImportFromMonday />
+      </div>
       <AddApprover />
 
       {people.length === 0 ? (

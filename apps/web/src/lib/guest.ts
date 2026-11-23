@@ -1,0 +1,169 @@
+import 'server-only';
+
+import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+
+import { ConsoleEmailSender } from '@creative-hub/connectors';
+import { normalizeEmail } from '@creative-hub/core';
+import { schema } from '@creative-hub/db';
+import { and, count, desc, eq, gt, isNull, ne } from 'drizzle-orm';
+import { cookies } from 'next/headers';
+
+import { getDb } from './db';
+import { getEmailSender } from './email';
+import { env } from './env';
+import { codeEmail } from './guest-emails';
+
+/*
+ * Status access without an account. Someone who sent a request gives their email, gets a
+ * 6-digit code, and is then signed in to /track for a week, seeing only requests sent with
+ * that email. Nothing else in the app opens with this sign-in.
+ */
+
+const { guestCodes, requests } = schema;
+
+const COOKIE = 'ch_guest';
+const CODE_MINUTES = 10;
+const MAX_GUESSES = 5;
+/** Codes one email may ask for in 15 minutes. */
+const MAX_CODES = 3;
+const SESSION_DAYS = 7;
+
+const hashCode = (email: string, code: string) =>
+  createHash('sha256').update(`${env().BETTER_AUTH_SECRET}:${email}:${code}`).digest('hex');
+
+function sign(payload: string) {
+  return createHmac('sha256', env().BETTER_AUTH_SECRET)
+    .update(`guest:${payload}`)
+    .digest('base64url');
+}
+
+/**
+ * Until real email is connected (task 3.8) codes only reach the server console, so they are
+ * shown on screen, in every environment (agreed 23 Nov). Once a real sender is configured the
+ * code is only emailed.
+ */
+export function codeShownOnScreen() {
+  return getEmailSender() instanceof ConsoleEmailSender;
+}
+
+export type RequestCodeResult = { ok: true; demoCode?: string } | { ok: false; error: string };
+export type CodePurpose = 'status' | 'send';
+
+/** Makes a code for this email and sends it, within the per-email limit. */
+async function issueCode(email: string, purpose: CodePurpose): Promise<RequestCodeResult> {
+  const db = getDb();
+  const [recent] = await db
+    .select({ n: count() })
+    .from(guestCodes)
+    .where(
+      and(
+        eq(guestCodes.email, email),
+        gt(guestCodes.createdAt, new Date(Date.now() - 15 * 60_000)),
+      ),
+    );
+  if ((recent?.n ?? 0) >= MAX_CODES)
+    return { ok: false, error: 'Too many codes asked for. Try again in 15 minutes.' };
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  await db.insert(guestCodes).values({
+    email,
+    codeHash: hashCode(email, code),
+    expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000),
+  });
+  await getEmailSender().send(codeEmail(email, code, CODE_MINUTES, purpose));
+  return { ok: true, ...(codeShownOnScreen() && { demoCode: code }) };
+}
+
+/**
+ * /track: sends a code when this email has sent at least one request. The answer is the same
+ * either way, so the page never tells anyone whether an email is known.
+ */
+export async function requestStatusCode(input: string): Promise<RequestCodeResult> {
+  const email = normalizeEmail(input);
+  if (!email) return { ok: false, error: 'Enter a valid email.' };
+  const [sent] = await getDb()
+    .select({ n: count() })
+    .from(requests)
+    .where(and(eq(requests.requesterEmail, email), ne(requests.status, 'draft')));
+  if (!sent?.n) return { ok: true };
+  return issueCode(email, 'status');
+}
+
+/** Public link: a code to confirm the sender's email before the request is sent. */
+export async function requestSendCode(email: string): Promise<RequestCodeResult> {
+  return issueCode(email, 'send');
+}
+
+/** Checks a code; a right one is used up, a wrong one counts as a guess. */
+export async function checkCode(email: string, codeInput: string): Promise<boolean> {
+  const code = codeInput.replace(/\D/g, '');
+  if (code.length !== 6) return false;
+  const db = getDb();
+  const [row] = await db
+    .select()
+    .from(guestCodes)
+    .where(
+      and(
+        eq(guestCodes.email, email),
+        isNull(guestCodes.usedAt),
+        gt(guestCodes.expiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(guestCodes.createdAt))
+    .limit(1);
+  if (!row || row.attempts >= MAX_GUESSES) return false;
+  const expected = Buffer.from(row.codeHash, 'hex');
+  const given = Buffer.from(hashCode(email, code), 'hex');
+  if (!timingSafeEqual(expected, given)) {
+    await db
+      .update(guestCodes)
+      .set({ attempts: row.attempts + 1 })
+      .where(eq(guestCodes.id, row.id));
+    return false;
+  }
+  await db.update(guestCodes).set({ usedAt: new Date() }).where(eq(guestCodes.id, row.id));
+  return true;
+}
+
+/** Signs the browser in to /track for a week as this email. */
+export async function signInGuest(email: string) {
+  const expires = Date.now() + SESSION_DAYS * 86_400_000;
+  const payload = `${Buffer.from(email).toString('base64url')}.${expires}`;
+  (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
+    httpOnly: true,
+    secure: env().NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/track',
+    expires: new Date(expires),
+  });
+}
+
+/** /track: checks the code and, when right, signs the browser in for a week. */
+export async function verifyStatusCode(
+  input: string,
+  codeInput: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const email = normalizeEmail(input);
+  if (!email || !(await checkCode(email, codeInput)))
+    return { ok: false, error: 'That code isn’t right or has expired.' };
+  await signInGuest(email);
+  return { ok: true };
+}
+
+/** The signed-in requester's email, or null. */
+export async function getGuestEmail(): Promise<string | null> {
+  const raw = (await cookies()).get(COOKIE)?.value;
+  if (!raw) return null;
+  const [emailPart, expires, mac] = raw.split('.');
+  if (!emailPart || !expires || !mac) return null;
+  const payload = `${emailPart}.${expires}`;
+  const good = Buffer.from(sign(payload));
+  const got = Buffer.from(mac);
+  if (good.length !== got.length || !timingSafeEqual(good, got)) return null;
+  if (Number(expires) < Date.now()) return null;
+  return normalizeEmail(Buffer.from(emailPart, 'base64url').toString());
+}
+
+export async function signOutGuest() {
+  (await cookies()).delete({ name: COOKIE, path: '/track' });
+}

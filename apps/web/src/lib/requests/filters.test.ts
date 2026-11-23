@@ -13,9 +13,9 @@ describe('request filters', () => {
   });
 
   it('writes the query back without empty parts', () => {
-    expect(filtersQuery('all', { types: [], brands: [], due: null })).toBe('');
-    expect(filtersQuery('active', { types: ['event'], brands: [], due: 'month' })).toBe(
-      '?tab=active&type=event&due=month',
+    expect(filtersQuery('active', { types: [], brands: [], due: null })).toBe('');
+    expect(filtersQuery('archived', { types: ['event'], brands: [], due: 'month' })).toBe(
+      '?tab=archived&type=event&due=month',
     );
     expect(filtersQuery('drafts', { types: [], brands: ['01'], due: null }, 3)).toBe(
       '?tab=drafts&brand=01&page=3',
@@ -26,7 +26,9 @@ describe('request filters', () => {
 describe('tab and page', () => {
   it('falls back to safe values', () => {
     expect(parseTab('active')).toBe('active');
-    expect(parseTab('nope')).toBe('all');
+    expect(parseTab('nope')).toBe('active');
+    expect(parseTab('all')).toBe('active');
+    expect(parseTab('closed')).toBe('archived');
     expect(parsePage('3')).toBe(3);
     expect(parsePage('-2')).toBe(1);
     expect(parsePage('abc')).toBe(1);

@@ -60,14 +60,6 @@ function basics(type: WorkType): FieldDef[] {
       half: true,
     },
     {
-      id: F.coBrands,
-      label: 'Co-brands',
-      kind: 'text',
-      required: false,
-      placeholder: 'Partner or second brand, if any',
-      half: true,
-    },
-    {
       id: F.language,
       label: 'Language',
       kind: 'choice',
@@ -197,10 +189,10 @@ const fileFields: FieldDef[] = [
   { id: F.files, label: 'Upload files', kind: 'file', required: false },
   {
     id: F.links,
-    label: 'Links',
-    kind: 'text',
+    label: 'Reference links',
+    kind: 'textarea',
     required: false,
-    placeholder: 'Paste links to references or source files',
+    placeholder: 'Links to references or source files, one per line',
   },
 ];
 
@@ -211,7 +203,15 @@ export function buildSections(
   data?: RequestFormData,
 ): FormSection[] {
   const isCampaign = type.id === 'campaign';
+  // Dates come first: they decide whether the request is urgent and what the team can plan.
   const sections: FormSection[] = [
+    {
+      id: 'dates',
+      eyebrow: 'Dates and approval',
+      title: 'When and who',
+      intro: 'Real calendar dates only, counted in Texas working days.',
+      fields: dateFields(type),
+    },
     { id: 'basics', eyebrow: 'For every request', title: 'Basics', fields: basics(type) },
   ];
   if (mode === 'update') {
@@ -246,13 +246,6 @@ export function buildSections(
       });
     });
   }
-  sections.push({
-    id: 'dates',
-    eyebrow: 'Dates and approval',
-    title: 'When and who',
-    intro: 'Real calendar dates only, counted in Texas working days.',
-    fields: dateFields(type),
-  });
   if (type.budget) {
     sections.push({
       id: 'budget',

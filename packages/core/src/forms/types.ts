@@ -93,6 +93,12 @@ export interface RequestFormData {
    * the client may only change which questions are `removed`.
    */
   form?: StoredForm;
+  /** Who sent it through a public link; their email becomes the request's requester. */
+  contact?: { name: string; email: string };
+  /** The agent's read of the brief on "Check and send", cached until the answers change. */
+  assist?: ReviewAssist;
+  /** The project manager agent's open questions and the requester's answers. */
+  pm?: PmReview;
 }
 
 export type FieldSource = 'chat' | 'notes' | 'ai';
@@ -101,4 +107,46 @@ export interface FieldMeta {
   /** "chat": said in the chat. "notes": taken from the starting description. "ai": a suggestion. */
   source: FieldSource;
   note?: string;
+  /** The requester confirmed a filled-in answer on "Check and send" without changing it. */
+  checked?: boolean;
+  /** Their own wording, kept when they take the suggested wording for a text answer. */
+  original?: string;
+}
+
+/** A clearer wording the agent suggests for one of the requester's text answers. */
+export interface BriefRewrite {
+  fieldId: string;
+  text: string;
+}
+
+export interface PmQuestion {
+  id: string;
+  /** Id of the PM skill it comes from, e.g. "budget". */
+  skill: string;
+  question: string;
+  why: string;
+  /** Must be answered before sending. */
+  blocking: boolean;
+}
+
+export interface PmAnswer {
+  skill: string;
+  question: string;
+  answer: string;
+}
+
+export interface PmReview {
+  /** Hash of the answers the questions were asked from. */
+  fingerprint: string;
+  /** Still open. */
+  questions: PmQuestion[];
+  /** Answered; they go into the brief and are never asked again. */
+  answered: PmAnswer[];
+}
+
+export interface ReviewAssist {
+  /** Hash of the answers it was made from; a different hash means it is out of date. */
+  fingerprint: string;
+  summary: string;
+  rewrites: BriefRewrite[];
 }

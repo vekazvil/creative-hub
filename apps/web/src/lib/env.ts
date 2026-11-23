@@ -10,6 +10,21 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32, 'BETTER_AUTH_SECRET must be at least 32 characters'),
   BETTER_AUTH_URL: z.url(),
   AUTH_ALLOWED_EMAIL_DOMAINS: z.string().optional(),
+  /** Token of the public link offered on the sign-in page to people without an account. */
+  GUEST_LINK_TOKEN: z
+    .string()
+    .regex(/^[A-Za-z0-9]{8,32}$/)
+    .optional()
+    .or(z.literal('')),
+  /** e.g. https://vilorefoods.monday.com, to link a sent request to its Monday item. */
+  MONDAY_ACCOUNT_URL: z.url().optional().or(z.literal('')),
+  /** The team's real Master Board, read only, for "done before" cards on What do you need?. */
+  MONDAY_HISTORY_BOARD_ID: z.string().regex(/^\d+$/).optional().or(z.literal('')),
+  /**
+   * Who may approve urgent requests (deadline under 5 working days), comma-separated emails,
+   * e.g. Ana and Nabor. Empty: anyone signed in, for the demo.
+   */
+  URGENT_APPROVERS: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().default('gpt-5.4-mini'),
 });

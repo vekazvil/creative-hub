@@ -1,26 +1,29 @@
 /**
- * Filters on "My requests", kept in the URL (?tab=active&type=event,sell&brand=01&due=week)
+ * Filters on "My requests", kept in the URL (?tab=drafts&type=event,sell&brand=01&due=week)
  * so a filtered list can be shared or bookmarked. Shared by the page (server) and the
  * filter menu (client).
  */
 
-/** Status tabs. Cancelled requests are never listed. */
+/**
+ * Status tabs. Open requests come first and are the default view; closed ones show only
+ * under Archived. A deleted draft (cancelled) is never listed.
+ */
 export const TABS = [
-  { id: 'all', label: 'All', statuses: null },
-  { id: 'drafts', label: 'Drafts', statuses: ['draft'] },
   {
     id: 'active',
     label: 'In progress',
-    statuses: ['submitted', 'pending_approval', 'approved', 'creating', 'created', 'failed'],
+    statuses: ['failed', 'pending_approval', 'submitted', 'approved', 'creating', 'created'],
   },
-  { id: 'closed', label: 'Closed', statuses: ['rejected'] },
-] as const satisfies readonly { id: string; label: string; statuses: readonly string[] | null }[];
+  { id: 'drafts', label: 'Drafts', statuses: ['draft'] },
+  { id: 'archived', label: 'Archived', statuses: ['rejected'] },
+] as const satisfies readonly { id: string; label: string; statuses: readonly string[] }[];
 export type TabId = (typeof TABS)[number]['id'];
 
-export const PAGE_SIZE = 20;
+export const PAGE_SIZE = 24;
 
 export function parseTab(v: unknown): TabId {
-  return TABS.some((t) => t.id === v) ? (v as TabId) : 'all';
+  if (v === 'closed') return 'archived'; // the tab's earlier name, kept for old links
+  return TABS.some((t) => t.id === v) ? (v as TabId) : 'active';
 }
 
 export function parsePage(v: unknown): number {
@@ -67,7 +70,7 @@ export function activeFilterCount(f: RequestFilters): number {
 /** The query string for a tab, filters and page; empty parts are left out. */
 export function filtersQuery(tab: string, f: RequestFilters, page = 1): string {
   const q = new URLSearchParams();
-  if (tab !== 'all') q.set('tab', tab);
+  if (tab !== 'active') q.set('tab', tab);
   if (f.types.length) q.set('type', f.types.join(','));
   if (f.brands.length) q.set('brand', f.brands.join(','));
   if (f.due) q.set('due', f.due);

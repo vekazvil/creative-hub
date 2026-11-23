@@ -14,6 +14,8 @@ import {
   requiredCount,
   sectionValue,
   subitemsText,
+  suggestDates,
+  todayInTexas,
   uncheckedAnswers,
   type Approver,
   type Brand,
@@ -22,11 +24,13 @@ import {
   type FormSection,
   type RequestFormData,
   type RequestMode,
+  type TypeTiming,
   type WorkType,
 } from '@creative-hub/core';
 import {
   AlertCircle,
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -40,7 +44,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useState, useTransition } from 'react';
+import { useCallback, useMemo, useState, useTransition, type ReactNode } from 'react';
 
 import { saveDraft } from '@/app/(app)/requests/actions';
 import { Button } from '@/components/ui/button';
@@ -52,6 +56,8 @@ import { REQUEST_STEPS, type Step } from './steps';
 import { useAutosave, type SaveState } from './use-autosave';
 
 interface Props {
+  /** How long the team usually takes for this type, for suggested dates; null without data. */
+  timing?: TypeTiming | null;
   requestId: string;
   type: WorkType;
   mode: RequestMode;
@@ -74,6 +80,7 @@ interface Props {
 const fieldAnchor = (sectionId: string, fieldId: string) => `f-${sectionId}-${fieldId}`;
 
 export function RequestForm({
+  timing,
   requestId,
   type,
   mode,
@@ -90,7 +97,9 @@ export function RequestForm({
   uploadUrl,
 }: Props) {
   const router = useRouter();
-  const [data, setData] = useState<RequestFormData>(initial);
+  // The agent fills the dates itself when both are still empty; the requester checks them
+  // before sending, like every filled-in answer.
+  const [data, setData] = useState<RequestFormData>(() => withSuggestedDates(initial, timing));
   const [showErrors, setShowErrors] = useState(false);
   const [navigating, startNav] = useTransition();
   const save = useCallback(
@@ -98,6 +107,30 @@ export function RequestForm({
     [requestId, saveProp],
   );
   const { state, flush } = useAutosave(data, save);
+
+  // Suggested dates from how long the team usually takes for this type. A final date the
+  // requester typed stays theirs; dates we filled count as ours and follow the suggestion.
+  const today = todayInTexas();
+  const ownFinal =
+    data.meta?.[F.finalFiles]?.source === 'ai' ? undefined : (data.values[F.finalFiles] as string);
+  const advice = timing ? suggestDates(timing, today, { finalFiles: ownFinal }) : null;
+  const applyDates = useCallback(
+    (firstDraft: string, finalFiles: string, onlyDraft = false) =>
+      setData((d) => {
+        const note = DATES_NOTE;
+        const values: RequestFormData['values'] = { ...d.values, [F.firstDraft]: firstDraft };
+        const meta: NonNullable<RequestFormData['meta']> = {
+          ...d.meta,
+          [F.firstDraft]: { source: 'ai', note },
+        };
+        if (!onlyDraft) {
+          values[F.finalFiles] = finalFiles;
+          meta[F.finalFiles] = { source: 'ai', note };
+        }
+        return { ...d, values, meta };
+      }),
+    [],
+  );
 
   // A generated form follows the draft, so a removed question leaves the form right away.
   const form = data.form;
@@ -240,6 +273,26 @@ export function RequestForm({
                   showErrors={showErrors}
                   missingSet={missingSet}
                   onChange={setValue}
+                  aside={
+                    section.id === 'dates' && advice && timing ? (
+                      <DatesAdvice
+                        reason={advice.reason}
+                        tight={!!advice.tight}
+                        current={{
+                          firstDraft: data.values[F.firstDraft] as string | undefined,
+                          finalFiles: data.values[F.finalFiles] as string | undefined,
+                        }}
+                        suggested={advice}
+                        onUse={() =>
+                          applyDates(
+                            advice.firstDraft,
+                            advice.finalFiles,
+                            ownFinal !== undefined && isFilled(ownFinal),
+                          )
+                        }
+                      />
+                    ) : undefined
+                  }
                   onRemove={
                     section.pieceIndex !== undefined && (data.pieces?.length ?? 0) > 1
                       ? () => removePiece(section.pieceIndex!)
@@ -383,7 +436,10 @@ function SectionCard({
   onChange,
   onRemove,
   generated,
+  aside,
 }: {
+  /** Extra help shown above the fields, e.g. suggested dates. */
+  aside?: ReactNode;
   section: FormSection;
   data: RequestFormData;
   requester: string;
@@ -447,6 +503,7 @@ function SectionCard({
           </div>
         )}
       </div>
+      {aside}
       {section.tip && (
         <div className="mt-4 flex gap-2 rounded-2xl bg-accent px-4 py-3 text-[15px] text-accent-foreground">
           <Lightbulb className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -645,4 +702,60 @@ function SaveIndicator({ state }: { state: SaveState }) {
       </motion.span>
     </AnimatePresence>
   );
+}
+
+/** "This is how long it usually takes us, so I suggest…", with a button to take the dates. */
+function DatesAdvice({
+  reason,
+  tight,
+  current,
+  suggested,
+  onUse,
+}: {
+  reason: string;
+  tight: boolean;
+  current: { firstDraft?: string; finalFiles?: string };
+  suggested: { firstDraft: string; finalFiles: string };
+  onUse: () => void;
+}) {
+  const same =
+    current.firstDraft === suggested.firstDraft && current.finalFiles === suggested.finalFiles;
+  return (
+    <div
+      className={cn(
+        'mt-4 flex gap-3 rounded-2xl px-4 py-3 text-[15px]',
+        tight
+          ? 'bg-[#fff1df] text-[#8a4b00] dark:bg-[#3a2a12] dark:text-[#ffb35c]'
+          : 'bg-accent text-accent-foreground',
+      )}
+    >
+      <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <div className="flex-1">
+        <p>{reason}</p>
+        {!same && (
+          <Button size="sm" variant="secondary" className="mt-2" onClick={onUse}>
+            Use the suggested {current.finalFiles && !tight ? 'first draft' : 'dates'}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const DATES_NOTE = 'Suggested from how long similar work took the team';
+
+/** The draft with suggested dates when it has no dates yet. */
+function withSuggestedDates(data: RequestFormData, timing?: TypeTiming | null): RequestFormData {
+  if (!timing || isFilled(data.values[F.firstDraft]) || isFilled(data.values[F.finalFiles]))
+    return data;
+  const s = suggestDates(timing, todayInTexas());
+  return {
+    ...data,
+    values: { ...data.values, [F.firstDraft]: s.firstDraft, [F.finalFiles]: s.finalFiles },
+    meta: {
+      ...data.meta,
+      [F.firstDraft]: { source: 'ai', note: DATES_NOTE },
+      [F.finalFiles]: { source: 'ai', note: DATES_NOTE },
+    },
+  };
 }

@@ -1,4 +1,5 @@
 import { CUSTOM_TYPE_ID } from '@creative-hub/core';
+import { integrationsOn } from '@creative-hub/jobs';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
@@ -8,9 +9,16 @@ import { PUBLIC_STEPS } from '@/components/request/steps';
 import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
 import { getActiveLink } from '@/lib/public-links';
-import { getPublicRequest, PUBLIC_SENDER_NAME } from '@/lib/requests/data';
+import { getPublicRequest, PUBLIC_SENDER_EMAIL, PUBLIC_SENDER_NAME } from '@/lib/requests/data';
+import { getPmReview, getReviewAssist } from '@/lib/requests/review-assist';
 
-import { submitPublicRequest } from '../../../actions';
+import {
+  acceptPublicSuggestedWording,
+  answerPublicPmQuestions,
+  sendPublicSubmitCode,
+  confirmPublicFilledAnswers,
+  submitPublicRequest,
+} from '../../../actions';
 
 export const metadata: Metadata = { title: 'Check and send' };
 
@@ -22,7 +30,8 @@ export default async function PublicReviewPage({
   const { token, id } = await params;
   const link = await getActiveLink(token);
   const base = `/l/${token}`;
-  const { request, type, mode, data } = await getPublicRequest(link.id, id);
+  const r = await getPublicRequest(link.id, id);
+  const { request, type, mode, data } = r;
   if (request.status !== 'draft') redirect(`${base}/r/${id}`);
   const path = type.id === CUSTOM_TYPE_ID ? 'ai' : 'forms';
 
@@ -38,15 +47,24 @@ export default async function PublicReviewPage({
       steps={PUBLIC_STEPS(base, { path, id })}
       stepIndex={3}
       editHref={`${base}/r/${id}`}
-      sendBar={(missing, urgent) => (
+      sendBar={(missing, urgent, unchecked, pmOpen) => (
         <SendBar
           id={id}
           missing={missing}
           urgent={urgent}
+          unchecked={unchecked}
+          pmOpen={pmOpen}
           submit={submitPublicRequest.bind(null, token)}
           backHref={`${base}/r/${id}`}
+          requestCode={sendPublicSubmitCode.bind(null, token)}
         />
       )}
+      assist={getReviewAssist(r, PUBLIC_SENDER_EMAIL, PUBLIC_SENDER_NAME)}
+      pm={getPmReview(r, PUBLIC_SENDER_EMAIL, PUBLIC_SENDER_NAME)}
+      answerPm={answerPublicPmQuestions.bind(null, token, id)}
+      confirmFilled={confirmPublicFilledAnswers.bind(null, token, id)}
+      acceptWording={acceptPublicSuggestedWording.bind(null, token, id)}
+      integrations={integrationsOn()}
     />
   );
 }

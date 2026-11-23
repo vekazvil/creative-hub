@@ -58,6 +58,12 @@ function config() {
   };
 }
 
+/** Which integrations run when a request is sent, for "What happens next". */
+export function integrationsOn() {
+  const c = config();
+  return { drive: c.driveOn, monday: c.mondayOn };
+}
+
 /** Which integrations are on, for a startup line. */
 export function jobsConfigSummary() {
   const c = config();
@@ -494,3 +500,5 @@ export function createJobRunner(db: Database) {
 
   return { processJob, processDueJobs };
 }
+export { commentSummarizer, refreshTeamStatuses, summarizeTeamComments } from './team-status-sync';
+export { PAST_WORK_STALE_MS, pastWorkSyncedAt, syncPastWork } from './past-work-sync';

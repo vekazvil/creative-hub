@@ -23,8 +23,10 @@ import { z } from 'zod';
 
 import { getAiClient, logAiCall } from '@/lib/ai';
 import { getDb } from '@/lib/db';
+import { findPastWork, likelyBrandCode } from '@/lib/past-work';
 import { formDataSchema, getOwnRequest } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
+import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
 import { requireSession } from '@/lib/session';
 
 const { requests, events } = schema;
@@ -141,6 +143,23 @@ export async function suggestRequestType(
   }
 }
 
+/** "Done before" cards on What do you need?: past work of this type from the team's board. */
+export async function pastWorkFor(input: { typeId: string; brandCode?: string }) {
+  await requireSession();
+  const typeId = z.string().max(40).parse(input.typeId);
+  const brandCode = z.string().max(10).optional().parse(input.brandCode);
+  if (!getWorkType(typeId)) return { cards: [], total: 0 };
+  return findPastWork(typeId, brandCode);
+}
+
+/** The brand to suggest as a completion ("sell sheet" → "for La Costeña"). */
+export async function suggestBrandFor(typeId: string) {
+  const { user } = await requireSession();
+  const id = z.string().max(40).parse(typeId);
+  if (!getWorkType(id)) return null;
+  return likelyBrandCode(user.email, id);
+}
+
 /** Autosave. The generated form stays as stored; the client can only remove its questions. */
 export async function saveDraft(id: string, data: RequestFormData) {
   const { user } = await requireSession();
@@ -152,8 +171,32 @@ export async function saveDraft(id: string, data: RequestFormData) {
     form:
       stored.form &&
       withRemovedFields(stored.form, parsed.form ? parsed.form.removed : stored.form.removed),
+    // The agent's read is written by the server only.
+    assist: stored.assist,
+    pm: stored.pm,
   });
   return { ok: true as const, savedAt: new Date().toISOString() };
+}
+
+/** "Check and send": the requester confirms the answers that were filled in for them. */
+export async function confirmFilledAnswers(id: string, fieldIds: string[]) {
+  const { user } = await requireSession();
+  await confirmFilled(await getOwnRequest(id, user.email), fieldIds);
+  revalidatePath(`/requests/${id}/review`);
+}
+
+/** "Check and send": answers to the PM agent's questions. */
+export async function answerPmQuestionsAction(id: string, answers: Record<string, string>) {
+  const { user } = await requireSession();
+  await answerPm(await getOwnRequest(id, user.email), answers);
+  revalidatePath(`/requests/${id}/review`);
+}
+
+/** "Check and send": take the agent's wording for the chosen answers. */
+export async function acceptSuggestedWording(id: string, fieldIds: string[]) {
+  const { user } = await requireSession();
+  await acceptRewrites(await getOwnRequest(id, user.email), fieldIds);
+  revalidatePath(`/requests/${id}/review`);
 }
 
 export async function submitRequest(id: string) {

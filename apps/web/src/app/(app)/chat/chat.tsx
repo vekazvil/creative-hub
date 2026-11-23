@@ -27,6 +27,7 @@ import { toast } from 'sonner';
 
 import { LogoMark } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
+import { appendSpoken, VoiceButton } from '@/components/request/voice-button';
 import { cn } from '@/lib/utils';
 
 import type { ChatListItem } from '@/lib/chats';
@@ -173,11 +174,11 @@ export function Chat({
   function reset() {
     // Opened as a saved chat: its page is a different route, so navigate.
     if (initialChatId) {
-      router.push('/chat');
+      router.push('/chat?new=1');
       return;
     }
     // Started here on /chat (the address was only swapped in place): clear in place.
-    window.history.replaceState(null, '', '/chat');
+    window.history.replaceState(null, '', '/chat?new=1');
     setChatId(undefined);
     setMessages([]);
     setState(emptyIntakeState());
@@ -517,6 +518,7 @@ function Composer({
           placeholder={placeholder}
           className="block max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-[16px] leading-6 outline-none placeholder:text-muted-foreground/60"
         />
+        <VoiceButton onText={(spoken) => onChange(appendSpoken(value, spoken))} />
         <button
           type="submit"
           disabled={!canSend}

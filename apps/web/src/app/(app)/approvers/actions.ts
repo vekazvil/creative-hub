@@ -3,7 +3,12 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-import { addApprover, removeApprover, updateApprover } from '@/lib/approvers';
+import {
+  addApprover,
+  importApproversFromMonday,
+  removeApprover,
+  updateApprover,
+} from '@/lib/approvers';
 import { requireSession } from '@/lib/session';
 
 const fields = z.object({
@@ -35,4 +40,19 @@ export async function deleteApprover(id: string) {
   await requireSession();
   await removeApprover(z.uuid().parse(id));
   revalidatePath('/approvers');
+}
+
+/** "Import from Monday": the people of the team's Monday account join the list. */
+export async function importFromMonday() {
+  const { user } = await requireSession();
+  if (!process.env.MONDAY_API_TOKEN)
+    return { ok: false as const, error: 'Monday isn’t connected.' };
+  try {
+    const res = await importApproversFromMonday(user.email);
+    revalidatePath('/approvers');
+    return { ok: true as const, ...res };
+  } catch (error) {
+    console.error('approver import failed', error);
+    return { ok: false as const, error: 'Couldn’t read the people from Monday. Try again.' };
+  }
 }

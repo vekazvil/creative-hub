@@ -117,3 +117,25 @@ export function noticeCheck(
   const workingDays = workingDaysBetween(today, deadline);
   return { workingDays, deadline, urgent: workingDays < URGENT_WORKING_DAYS };
 }
+
+/** The date `days` working days after `from` (Texas). */
+export function addWorkingDays(from: IsoDate, days: number): IsoDate {
+  const d = utc(from);
+  let left = days;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (isWorkingDay(toIso(d))) left--;
+  }
+  return toIso(d);
+}
+
+/** The date `days` working days before `to` (Texas). */
+export function subtractWorkingDays(to: IsoDate, days: number): IsoDate {
+  const d = utc(to);
+  let left = days;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    if (isWorkingDay(toIso(d))) left--;
+  }
+  return toIso(d);
+}

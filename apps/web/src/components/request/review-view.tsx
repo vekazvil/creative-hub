@@ -1,22 +1,34 @@
 import {
   buildBrief,
   buildSections,
+  displayValue,
   findBrand,
   formatDate,
   missingRequired,
   noticeCheck,
   subitemsText,
+  rewordableFields,
   uncheckedAnswers,
   type Approver,
   type Brand,
   type RequestFormData,
   type RequestMode,
+  type PmReview,
+  type ReviewAssist,
   type WorkType,
 } from '@creative-hub/core';
 import { CalendarClock, CheckCircle2, CircleAlert, Sparkles, Workflow } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
+import {
+  AgentRead,
+  AgentReadLoading,
+  FilledForYou,
+  PmQuestions,
+  type FilledAnswer,
+  type RewordableAnswer,
+} from './review-assist';
 import { Stepper } from './stepper';
 import type { Step } from './steps';
 
@@ -33,6 +45,12 @@ export function ReviewView({
   stepIndex,
   editHref,
   sendBar,
+  assist,
+  pm,
+  answerPm,
+  confirmFilled,
+  acceptWording,
+  integrations,
 }: {
   request: {
     title: string | null;
@@ -50,16 +68,51 @@ export function ReviewView({
   stepIndex: number;
   /** The details page; a section anchor is added to it. */
   editHref: string;
-  sendBar: (missing: string[], urgent: boolean) => ReactNode;
+  /** `pmOpen` is null while the PM agent is still reading the brief. */
+  sendBar: (
+    missing: string[],
+    urgent: boolean,
+    unchecked: number,
+    pmOpen: number | null,
+  ) => ReactNode;
+  /** The agent's read of the brief; resolves to null without AI. */
+  assist: Promise<ReviewAssist | null>;
+  /** The PM agent's questions; resolves to null without AI. */
+  pm: Promise<PmReview | null>;
+  answerPm: (answers: Record<string, string>) => Promise<void>;
+  confirmFilled: (fieldIds: string[]) => Promise<void>;
+  acceptWording: (fieldIds: string[]) => Promise<void>;
+  /** Integrations that run when the request is sent. */
+  integrations: { drive: boolean; monday: boolean };
 }) {
   const brief = buildBrief(type, mode, data, requester, brands, approvers);
-  const missing = missingRequired(buildSections(type, mode, data), data);
+  const sections = buildSections(type, mode, data);
+  const missing = missingRequired(sections, data);
+  const fieldsById = new Map(
+    sections
+      .filter((s) => s.pieceIndex === undefined)
+      .flatMap((s) => s.fields.map((f) => [f.id, { field: f, sectionId: s.id }] as const)),
+  );
+  const filled: FilledAnswer[] = uncheckedAnswers(data).flatMap((id) => {
+    const hit = fieldsById.get(id);
+    const source = data.meta?.[id]?.source;
+    if (!hit || (source !== 'notes' && source !== 'ai')) return [];
+    const value = displayValue(hit.field, data.values[id], brands, approvers);
+    return value
+      ? [{ fieldId: id, label: hit.field.label, value, source, sectionId: hit.sectionId }]
+      : [];
+  });
+  const rewordable: RewordableAnswer[] = rewordableFields(type, mode, data).map((f) => ({
+    fieldId: f.id,
+    label: f.label,
+    current: String(data.values[f.id]),
+  }));
   const notice = noticeCheck([
     request.firstDraftOn ?? undefined,
     request.finalFilesOn ?? undefined,
   ]);
   const brand = request.brandCode ? findBrand(brands, request.brandCode) : undefined;
-  const unchecked = uncheckedAnswers(data).length;
+  const unchecked = filled.length;
 
   return (
     <main className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
@@ -79,6 +132,13 @@ export function ReviewView({
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
+          <Suspense fallback={<AgentReadLoading />}>
+            <AgentRead assist={assist} answers={rewordable} accept={acceptWording} />
+          </Suspense>
+          <Suspense fallback={null}>
+            <PmQuestions pm={pm} answer={answerPm} />
+          </Suspense>
+          <FilledForYou answers={filled} editHref={editHref} confirm={confirmFilled} />
           {brief.map((section) => (
             <section
               key={section.code}
@@ -143,8 +203,8 @@ export function ReviewView({
                 <Sparkles className="mt-0.5 size-4 shrink-0" />
                 <span>
                   {unchecked === 1
-                    ? 'One answer was filled in for you. Check it above before you send.'
-                    : `${unchecked} answers were filled in for you. Check them above before you send.`}
+                    ? 'One answer was filled in for you. Confirm it before you send.'
+                    : `${unchecked} answers were filled in for you. Confirm them before you send.`}
                 </span>
               </div>
             )}
@@ -169,23 +229,64 @@ export function ReviewView({
           <div className="rounded-3xl bg-card p-6 shadow-(--shadow-card)">
             <div className="mb-2 flex items-center gap-2">
               <Workflow className="size-4 text-muted-foreground" />
-              <h3 className="text-[15px] font-semibold">When you send</h3>
+              <h3 className="text-[15px] font-semibold">What happens next</h3>
             </div>
-            <ul className="space-y-1.5 text-sm text-muted-foreground">
-              <li>A project number and a Monday item</li>
-              <li>Subitems: {subitemsText(type)}</li>
-              <li>A Drive folder with the brief and your files</li>
-              <li>A Slack channel for the creative team</li>
-              <li>An email to you with the links</li>
-            </ul>
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+              {notice?.urgent && (
+                <li>
+                  The PM or creative manager approves it first, because the deadline is close.
+                </li>
+              )}
+              <li>Your request gets a project number.</li>
+              {integrations.monday && (
+                <li>The creative team sees it on Monday, with subitems: {subitemsText(type)}.</li>
+              )}
+              {integrations.drive && <li>A Drive folder is made with the brief and your files.</li>}
+              <li>You can follow it under My requests.</li>
+            </ol>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Not connected yet, so skipped for now:{' '}
+              {[!integrations.monday && 'Monday', !integrations.drive && 'Drive', 'Slack']
+                .filter(Boolean)
+                .join(', ')}
+              .
+            </p>
           </div>
         </aside>
       </div>
 
-      {sendBar(
-        missing.map((m) => m.label),
-        notice?.urgent ?? false,
-      )}
+      <Suspense
+        fallback={sendBar(
+          missing.map((m) => m.label),
+          notice?.urgent ?? false,
+          unchecked,
+          null,
+        )}
+      >
+        <SendBarAfterPm
+          pm={pm}
+          render={(pmOpen) =>
+            sendBar(
+              missing.map((m) => m.label),
+              notice?.urgent ?? false,
+              unchecked,
+              pmOpen,
+            )
+          }
+        />
+      </Suspense>
     </main>
   );
+}
+
+/** The send bar once the PM agent has read the brief, so its required questions count. */
+async function SendBarAfterPm({
+  pm,
+  render,
+}: {
+  pm: Promise<PmReview | null>;
+  render: (pmOpen: number) => ReactNode;
+}) {
+  const review = await pm;
+  return render(review?.questions.filter((q) => q.blocking).length ?? 0);
 }

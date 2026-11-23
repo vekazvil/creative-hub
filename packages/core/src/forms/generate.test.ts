@@ -66,7 +66,7 @@ describe('generated forms', () => {
   it('keeps the basics, dates and files around the generated questions', () => {
     const type = customWorkType(form);
     const sections = buildSections(type, 'new', { values: {}, form });
-    expect(sections.map((s) => s.id)).toEqual(['basics', 'type', 'dates', 'budget', 'files']);
+    expect(sections.map((s) => s.id)).toEqual(['dates', 'basics', 'type', 'budget', 'files']);
     const missing = missingRequired(sections, { values: {}, form }).map((m) => m.fieldId);
     expect(missing).toContain('x_pages');
     expect(missing).toContain(F.products);

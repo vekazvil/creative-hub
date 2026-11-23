@@ -30,16 +30,18 @@ describe('buildSections', () => {
 
   it('adds update questions only in update mode', () => {
     expect(buildSections(sell, 'new').map((s) => s.id)).toEqual([
+      'dates',
       'basics',
       'type',
-      'dates',
       'files',
     ]);
     expect(buildSections(sell, 'update').map((s) => s.id)).toContain('update');
   });
   it('asks for products only when the type needs them', () => {
     const basics = (id: string) =>
-      buildSections(getWorkType(id)!, 'new')[0]!.fields.map((f) => f.id);
+      buildSections(getWorkType(id)!, 'new')
+        .find((s) => s.id === 'basics')!
+        .fields.map((f) => f.id);
     expect(basics('sell')).toContain(F.products);
     expect(basics('deck')).not.toContain(F.products);
   });

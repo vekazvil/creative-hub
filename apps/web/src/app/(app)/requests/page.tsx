@@ -1,13 +1,13 @@
-import { CUSTOM_TYPE_ID, formatDate, getWorkType, todayInTexas } from '@creative-hub/core';
-
+import { todayInTexas } from '@creative-hub/core';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { ActiveFilters, RequestFilterMenu } from '@/components/request/request-filters';
-import { StatusBadge } from '@/components/request/status-badge';
+import { listType, RequestCard } from '@/components/request/request-card';
 import { getBrands } from '@/lib/brands';
-import { queryOwnRequests } from '@/lib/requests/data';
+import { freshTeamStatus } from '@/lib/jobs';
+import { queryOwnRequests, sentRequestIds } from '@/lib/requests/data';
 import {
   activeFilterCount,
   filtersQuery,
@@ -17,18 +17,13 @@ import {
   parseTab,
   TABS,
 } from '@/lib/requests/filters';
+import { groupOpen } from '@/lib/requests/groups';
 import { requireSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'My requests' };
 
-/** Generated forms aren't in the catalog; the list names them by their origin. */
-const AI_FORM = { code: 'AI', name: 'Form built by AI' };
-const listType = (id: string) => getWorkType(id) ?? (id === CUSTOM_TYPE_ID ? AI_FORM : undefined);
-
-const updated = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
-/** "Fri, Nov 13, 2026" → "Nov 13" for the table. */
-const shortDate = (iso: string) => formatDate(iso).split(', ')[1] ?? iso;
+const cardGrid = 'mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
 export default async function RequestsPage({
   searchParams,
@@ -39,18 +34,21 @@ export default async function RequestsPage({
   const params = await searchParams;
   const tab = parseTab(params.tab);
   const filters = parseFilters(params);
+  const today = todayInTexas();
 
   // Filtering, counting and paging all happen in the database.
+  await freshTeamStatus(await sentRequestIds(user.email));
   const [result, brands] = await Promise.all([
     queryOwnRequests(user.email, {
       tab,
       filters,
       page: parsePage(params.page),
-      today: todayInTexas(),
+      today,
     }),
     getBrands(),
   ]);
-  const { rows, total, page, pages, tabCounts } = result;
+  const { rows, total, page, pages, tabCounts, groupCounts } = result;
+  const brandName = (code: string | null) => brands.find((b) => b.code === code)?.name;
   const current = TABS.find((t) => t.id === tab)!;
   const filtering = activeFilterCount(filters) > 0;
   const hasAny = result.typeIds.length > 0;
@@ -67,7 +65,7 @@ export default async function RequestsPage({
     <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
       <h1 className="text-[34px] leading-tight font-semibold">My requests</h1>
       <p className="mt-1 text-[17px] text-muted-foreground">
-        Drafts and everything you’ve sent, newest first.
+        Everything open with the creative team, most pressing first.
       </p>
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
@@ -117,72 +115,40 @@ export default async function RequestsPage({
                 : 'Requests show up here as their status changes.'}
           </p>
         </div>
-      ) : (
-        <div className="mt-6 overflow-hidden rounded-3xl bg-card shadow-(--shadow-card)">
-          {/* Column labels (wide screens) */}
-          <div className="hidden grid-cols-[minmax(0,1fr)_160px_110px_150px_20px] gap-6 border-b border-border px-6 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase md:grid">
-            <span>Request</span>
-            <span>Brand</span>
-            <span>Final files</span>
-            <span>Status</span>
-            <span />
-          </div>
-          <ul className="divide-y divide-border">
-            {rows.map((r) => {
-              const type = listType(r.workType);
-              const brand = brands.find((b) => b.code === r.brandCode);
-              const due = r.finalFilesOn;
-              return (
-                <li key={r.id}>
-                  <Link
-                    href={`/requests/${r.id}`}
-                    className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-muted/60 sm:px-6 md:grid-cols-[minmax(0,1fr)_160px_110px_150px_20px] md:gap-6"
-                  >
-                    <div className="flex min-w-0 items-center gap-4">
-                      <span className="hidden h-10 min-w-16 shrink-0 items-center justify-center rounded-xl bg-secondary px-2 text-[10px] font-semibold tracking-wide text-muted-foreground sm:flex">
-                        {type?.code ?? '-'}
-                      </span>
-                      <div className="min-w-0">
-                        <div
-                          className={cn(
-                            'truncate text-[16px] font-medium',
-                            !r.title && 'text-muted-foreground',
-                          )}
-                        >
-                          {r.title ||
-                            (r.workType === CUSTOM_TYPE_ID
-                              ? 'Untitled AI form'
-                              : `New ${type?.name.toLowerCase() ?? 'request'}`)}
-                        </div>
-                        <div className="mt-0.5 truncate text-sm text-muted-foreground">
-                          {type?.name ?? r.workType}
-                          {r.mode === 'update' && ' · update'}
-                          {r.publicLinkId && ' · via public link'} ·{' '}
-                          {r.submittedAt ? 'sent' : 'edited'}{' '}
-                          {updated.format(r.submittedAt ?? r.updatedAt)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <span className="hidden truncate text-sm md:block">
-                      {brand ? brand.name : <span className="text-muted-foreground">-</span>}
+      ) : tab === 'active' ? (
+        // Open requests as cards under their group. Groups follow the order the rows come in.
+        <div className="mt-6 space-y-8">
+          {groupOpen(rows)
+            .filter((g) => g.rows.length > 0)
+            .map((g) => (
+              <section key={g.id} aria-labelledby={`group-${g.id}`}>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <h2 id={`group-${g.id}`} className="text-[19px] font-semibold">
+                    {g.label}
+                    <span className="ml-2 text-[15px] font-normal text-muted-foreground tabular-nums">
+                      {groupCounts[g.id]}
                     </span>
-                    <span className="hidden text-sm tabular-nums md:block">
-                      {due ? shortDate(due) : <span className="text-muted-foreground">-</span>}
-                    </span>
-                    <span className="justify-self-end md:justify-self-start">
-                      <StatusBadge status={r.status} />
-                    </span>
-                    <ChevronRight
-                      className="hidden size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 md:block"
-                      aria-hidden
-                    />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                  </h2>
+                  <p className="text-sm text-muted-foreground">{g.hint}</p>
+                </div>
+                <ul className={cardGrid}>
+                  {g.rows.map((r) => (
+                    <li key={r.id}>
+                      <RequestCard request={r} brandName={brandName(r.brandCode)} today={today} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
         </div>
+      ) : (
+        <ul className={cn(cardGrid, 'mt-6')}>
+          {rows.map((r) => (
+            <li key={r.id}>
+              <RequestCard request={r} brandName={brandName(r.brandCode)} today={today} />
+            </li>
+          ))}
+        </ul>
       )}
 
       {total > 0 && (

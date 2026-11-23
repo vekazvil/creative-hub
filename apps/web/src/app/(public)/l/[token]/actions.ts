@@ -15,9 +15,12 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 import { getAiClient, logAiCall } from '@/lib/ai';
+import { checkCode, requestSendCode, signInGuest } from '@/lib/guest';
 import { getActiveLink } from '@/lib/public-links';
 import { formDataSchema, getPublicRequest, PUBLIC_SENDER_EMAIL } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
+import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
+import { revalidatePath } from 'next/cache';
 
 /*
  * Actions behind a public link (/l/<token>). No sign-in: the link must exist and be on, and
@@ -132,15 +135,73 @@ export async function savePublicDraft(token: string, id: string, data: RequestFo
     form:
       stored.form &&
       withRemovedFields(stored.form, parsed.form ? parsed.form.removed : stored.form.removed),
+    assist: stored.assist,
+    pm: stored.pm,
   });
   return { ok: true as const, savedAt: new Date().toISOString() };
 }
 
-export async function submitPublicRequest(token: string, id: string) {
+export async function confirmPublicFilledAnswers(token: string, id: string, fieldIds: string[]) {
+  const link = await getActiveLink(token);
+  await confirmFilled(await getPublicRequest(link.id, id), fieldIds);
+  revalidatePath(`/l/${token}/r/${id}/review`);
+}
+
+export async function answerPublicPmQuestions(
+  token: string,
+  id: string,
+  answers: Record<string, string>,
+) {
+  const link = await getActiveLink(token);
+  await answerPm(await getPublicRequest(link.id, id), answers);
+  revalidatePath(`/l/${token}/r/${id}/review`);
+}
+
+export async function acceptPublicSuggestedWording(token: string, id: string, fieldIds: string[]) {
+  const link = await getActiveLink(token);
+  await acceptRewrites(await getPublicRequest(link.id, id), fieldIds);
+  revalidatePath(`/l/${token}/r/${id}/review`);
+}
+
+const contactSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  email: z.email().trim().toLowerCase().max(320),
+});
+
+/**
+ * Step 1 of sending through a public link: a code to the sender's email. Nothing is sent to
+ * the creative team until the code comes back.
+ */
+export async function sendPublicSubmitCode(token: string, id: string, contact: unknown) {
   const link = await getActiveLink(token);
   const r = await getPublicRequest(link.id, id);
   if (r.request.status !== 'draft') redirect(`/l/${token}/r/${id}`);
-  const res = await submitDraft(r, PUBLIC_SENDER_EMAIL);
+  const who = contactSchema.safeParse(contact);
+  if (!who.success) return { ok: false as const, error: 'Add your name and a valid email.' };
+  return requestSendCode(who.data.email);
+}
+
+/**
+ * Step 2: with the right code the email is confirmed, so the request is sent (and goes on to
+ * Monday). The email becomes the requester, and the browser is signed in to follow it on /track.
+ */
+export async function submitPublicRequest(
+  token: string,
+  id: string,
+  contact?: unknown,
+  code?: string,
+) {
+  const link = await getActiveLink(token);
+  const r = await getPublicRequest(link.id, id);
+  if (r.request.status !== 'draft') redirect(`/l/${token}/r/${id}`);
+  const who = contactSchema.safeParse(contact);
+  if (!who.success) return { ok: false as const, missing: [], contact: true as const };
+  if (!(await checkCode(who.data.email, String(code ?? ''))))
+    return { ok: false as const, missing: [], badCode: true as const };
+  const res = await submitDraft({ ...r, data: { ...r.data, contact: who.data } }, who.data.email, {
+    requesterEmail: who.data.email,
+  });
   if (!res.ok) return res;
+  await signInGuest(who.data.email);
   redirect(`/l/${token}/r/${id}`);
 }

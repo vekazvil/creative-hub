@@ -1,0 +1,153 @@
+import { z } from 'zod';
+
+/*
+ * "Who is waiting on what", read from the creative team's Monday board. The team keeps working
+ * on Monday as before; we only read the item made for a request and turn it into one line on
+ * the requester's card: waiting on you, with whom, and what was last asked.
+ *
+ * Read on the real Master Board (Nov 23): the group and "Responsible" are reliable, subitem
+ * statuses are not (almost all sit on the default "On Review"), so they are not used.
+ */
+
+export const TEAM_PHASES = [
+  'planning',
+  'production',
+  'waiting_on_you',
+  'review',
+  'on_hold',
+  'delivered',
+  'cancelled',
+] as const;
+export type TeamPhase = (typeof TEAM_PHASES)[number];
+
+/** What we read from one Monday item. */
+export interface MondayItemSnapshot {
+  groupTitle: string;
+  statusLabel: string | null;
+  /** People in "🙋 Responsible". */
+  responsible: string[];
+  finalDeadline: string | null;
+  draftDue: string | null;
+  /** Newest first. Author null for automations. */
+  updates: { id: string; at: string; author: string | null; text: string }[];
+}
+
+export interface TeamComment {
+  id: string;
+  author: string;
+  at: string;
+  text: string;
+}
+
+export interface TeamStatus {
+  phase: TeamPhase;
+  people: string[];
+  statusLabel: string | null;
+  finalDeadline: string | null;
+  draftDue: string | null;
+  /** The newest comment a person wrote, not a brief, meeting notes or an automation. */
+  lastComment: TeamComment | null;
+}
+
+/** Statuses that mean the team needs something from the requester. */
+const WAITING_STATUSES = ['for feedback', 'requester review', 'missing info'];
+/** Updates that aren't a person talking: Ana's brief copy, meeting summaries. */
+const NOT_A_COMMENT = [/^short details\s*:/i, /^creative hub brief/i];
+const NOT_A_PERSON = ['project meeting sync'];
+
+const has = (text: string | null, words: string[]) =>
+  !!text && words.some((w) => text.toLowerCase().includes(w));
+
+export function teamPhase(groupTitle: string, statusLabel: string | null): TeamPhase {
+  const g = groupTitle.toLowerCase();
+  const s = (statusLabel ?? '').toLowerCase();
+  if (s === 'done' || g.includes('delivered')) return 'delivered';
+  if (s.includes('canceled') || s.includes('cancelled') || s.includes('rejected'))
+    return 'cancelled';
+  if (s === 'on hold' || g.includes('on hold')) return 'on_hold';
+  // To confirm with Nabor: does this group always mean the team waits on the requester?
+  if ((g.includes('revision') && g.includes('requester')) || has(statusLabel, WAITING_STATUSES))
+    return 'waiting_on_you';
+  if (s === 'on review') return 'review';
+  if (g.includes('brief') || g.includes('planning') || s === 'planning' || s === 'not started')
+    return 'planning';
+  return 'production';
+}
+
+export function lastHumanComment(updates: MondayItemSnapshot['updates']): TeamComment | null {
+  for (const u of updates) {
+    const text = u.text.trim();
+    if (!u.author || NOT_A_PERSON.includes(u.author.toLowerCase())) continue;
+    if (!text || NOT_A_COMMENT.some((re) => re.test(text))) continue;
+    return { id: u.id, author: u.author, at: u.at, text: text.slice(0, 4000) };
+  }
+  return null;
+}
+
+export function readTeamStatus(item: MondayItemSnapshot): TeamStatus {
+  return {
+    phase: teamPhase(item.groupTitle, item.statusLabel),
+    people: item.responsible,
+    statusLabel: item.statusLabel,
+    finalDeadline: item.finalDeadline,
+    draftDue: item.draftDue,
+    lastComment: lastHumanComment(item.updates),
+  };
+}
+
+const PHASE_TEXT: Record<TeamPhase, string> = {
+  planning: 'Being planned',
+  production: 'In production',
+  waiting_on_you: 'Waiting on you',
+  review: 'In review',
+  on_hold: 'On hold',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+};
+
+/** First names: "Florence Delitzsch, Paula Vanesa Espinosa" → "Florence and Paula". */
+export function firstNames(people: string[]): string {
+  const names = people.map((p) => p.split(' ')[0]!).filter(Boolean);
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** One line for the card: "Waiting on you" or "In production · with Florence and Paula". */
+export function teamStatusLine(s: Pick<TeamStatus, 'phase' | 'people'>): string {
+  const who = firstNames(s.people);
+  if (s.phase === 'waiting_on_you' || s.phase === 'delivered' || s.phase === 'cancelled' || !who)
+    return PHASE_TEXT[s.phase];
+  return `${PHASE_TEXT[s.phase]} · with ${who}`;
+}
+
+/** The same, in words for the status assistant. */
+export function teamStatusForAssistant(s: TeamStatus & { commentSummary?: string | null }): string {
+  const parts = [teamStatusLine(s)];
+  if (s.statusLabel) parts.push(`board status "${s.statusLabel}"`);
+  if (s.lastComment)
+    parts.push(
+      `last comment from ${s.lastComment.author} on ${s.lastComment.at.slice(0, 10)}: ${
+        s.commentSummary ?? s.lastComment.text.slice(0, 300)
+      }`,
+    );
+  return parts.join('; ');
+}
+
+/** One sentence for the card, from the team's last comment. */
+export const commentSummarySchema = z.object({
+  summary: z
+    .string()
+    .describe('One short sentence in English: what the comment asks or says, and of whom.'),
+});
+
+export function commentSummaryInstructions(author: string): string {
+  return [
+    `Summarize a comment that ${author} from the creative team wrote on a project board, in one short sentence of at most 20 words, in English (also when the comment is in Spanish).`,
+    `- Always start with the author's first name: "${author.split(' ')[0]} …". The author is who wrote it, never the person they mention.`,
+    '- If it asks someone for something (a file, a confirmation, feedback, an update), say who is asked, by first name from the @mention, and what: "Ana asks Alfredo for an update on these tasks."',
+    '- Never write "you". If nobody is mentioned, say what is asked without naming anyone.',
+    '- Otherwise say what it reports: "Florence shared the second round of designs."',
+    '- Only what the comment says. No details it does not contain. No @ signs, no links.',
+    '- Plain punctuation: no em dashes (—).',
+  ].join('\n');
+}

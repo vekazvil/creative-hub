@@ -71,6 +71,34 @@
       "when": 1794495034046,
       "tag": "0009_approvers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795451258707,
+      "tag": "0010_guest_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795452415277,
+      "tag": "0011_team_statuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795454765200,
+      "tag": "0012_past_work",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795455762639,
+      "tag": "0013_past_work_draft_due",
+      "breakpoints": true
     }
   ]
 }

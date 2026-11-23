@@ -1,32 +1,48 @@
 'use client';
 
 import {
+  describeHints,
+  formatDate,
   getWorkType,
   orderedWorkTypes,
+  type Brand,
   type RequestMode,
   type TypeSuggestionResult,
   type WorkType,
 } from '@creative-hub/core';
-import { ArrowRight, ChevronDown, Sparkles } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronDown, History, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 
+import { BriefTips } from '@/components/request/brief-tips';
 import { Stepper } from '@/components/request/stepper';
 import { REQUEST_STEPS } from '@/components/request/steps';
 import { CampaignCard, TypeGrid } from '@/components/request/type-grid';
+import { appendSpoken, VoiceButton } from '@/components/request/voice-button';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-import { createDraft, suggestRequestType } from '../actions';
+import type { PastWorkCard } from '@/lib/past-work';
+
+import { createDraft, pastWorkFor, suggestBrandFor, suggestRequestType } from '../actions';
 
 const TYPES = orderedWorkTypes();
 const TOP = TYPES.filter((t) => t.group === 'top');
 const MORE = TYPES.filter((t) => t.group === 'more');
 const CAMPAIGN = TYPES.find((t) => t.group === 'special')!;
 
-export function NewRequest() {
+export function NewRequest({ brands }: { brands: Brand[] }) {
   const [mode, setMode] = useState<RequestMode>('new');
   const [notes, setNotes] = useState('');
+  // Hints follow the text after a short pause in typing, not on every key.
+  const [settled, setSettled] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(notes), 350);
+    return () => clearTimeout(t);
+  }, [notes]);
+  const hints = useMemo(() => describeHints(settled, brands), [settled, brands]);
+  // "Done before": past work of the type the notes point to, from the team's board.
+  const [past, setPast] = useState<{ typeId: string; cards: PastWorkCard[]; total: number }>();
   const [suggestion, setSuggestion] = useState<TypeSuggestionResult>();
   const [suggestError, setSuggestError] = useState<string>();
   const [demo, setDemo] = useState(false);
@@ -37,6 +53,59 @@ export function NewRequest() {
   const [pendingType, setPendingType] = useState<string>();
   const [, startTransition] = useTransition();
   const [notCreativeOpen, setNotCreativeOpen] = useState(false);
+
+  const pastType = suggestion?.workType ?? hints.types[0]?.id;
+  const pastBrand = hints.brands[0]?.code;
+  useEffect(() => {
+    if (!pastType) return;
+    let live = true;
+    pastWorkFor({ typeId: pastType, brandCode: pastBrand })
+      .then((res) => live && setPast({ typeId: pastType, ...res }))
+      .catch(() => live && setPast(undefined));
+    return () => {
+      live = false;
+    };
+  }, [pastType, pastBrand]);
+  const shownPast = pastType && past?.typeId === pastType && past.cards.length ? past : undefined;
+
+  // Grey completion at the end of the notes: the likely brand when they named the work but no
+  // brand ("sell sheet" → " for La Costeña"). Tab or a click takes it; typing on replaces it.
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  const [caretAtEnd, setCaretAtEnd] = useState(true);
+  const [brandForType, setBrandForType] = useState<Record<string, string | null>>({});
+  const ghostType = hints.types[0]?.id;
+  useEffect(() => {
+    if (!ghostType || ghostType in brandForType) return;
+    let live = true;
+    suggestBrandFor(ghostType)
+      .then((code) => live && setBrandForType((m) => ({ ...m, [ghostType]: code })))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [ghostType, brandForType]);
+  const ghostBrand =
+    ghostType && hints.brands.length === 0
+      ? brands.find((b) => b.code === brandForType[ghostType] && b.code !== '00')
+      : undefined;
+  const ghost =
+    ghostBrand &&
+    notes === settled &&
+    caretAtEnd &&
+    !suggestion &&
+    notes.trim() &&
+    !/\n$/.test(notes)
+      ? /\bfor\s*$/i.test(notes)
+        ? `${/\s$/.test(notes) ? '' : ' '}${ghostBrand.name}`
+        : `${/\s$/.test(notes) ? '' : ' '}for ${ghostBrand.name}`
+      : '';
+  function acceptGhost() {
+    if (!ghost) return;
+    setNotes((n) => n + ghost);
+    resetSuggestion();
+    notesRef.current?.focus();
+  }
 
   function start(type: WorkType) {
     setPendingType(type.id);
@@ -95,32 +164,112 @@ export function NewRequest() {
         <label htmlFor="notes" className="sr-only">
           Describe what you need or paste your notes
         </label>
-        <textarea
-          id="notes"
-          value={notes}
-          onChange={(e) => {
-            setNotes(e.target.value);
-            resetSuggestion();
-          }}
-          rows={3}
-          placeholder="Describe what you need or paste your notes, e.g. “We need a retractable banner for Pizza Expo in Las Vegas, showing three foodservice products.”"
-          className="block w-full resize-none rounded-2xl bg-transparent px-4 pt-3 pb-2 text-[17px] leading-relaxed outline-none placeholder:text-muted-foreground/70"
-        />
+        <div className="relative">
+          <textarea
+            ref={notesRef}
+            id="notes"
+            value={notes}
+            onChange={(e) => {
+              setNotes(e.target.value);
+              setCaretAtEnd(e.target.selectionStart === e.target.value.length);
+              resetSuggestion();
+            }}
+            onSelect={(e) =>
+              setCaretAtEnd(e.currentTarget.selectionStart === e.currentTarget.value.length)
+            }
+            onScroll={(e) => {
+              if (ghostRef.current) ghostRef.current.scrollTop = e.currentTarget.scrollTop;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Tab' && !e.shiftKey && ghost) {
+                e.preventDefault();
+                acceptGhost();
+              }
+            }}
+            rows={3}
+            aria-describedby={ghost ? 'notes-completion' : undefined}
+            placeholder="Describe what you need or paste your notes, e.g. “We need a retractable banner for Pizza Expo in Las Vegas, showing three foodservice products.”"
+            className="block w-full resize-none rounded-2xl bg-transparent px-4 pt-3 pb-2 text-[17px] leading-relaxed outline-none placeholder:text-muted-foreground/70"
+          />
+          {ghost && (
+            <div
+              ref={ghostRef}
+              aria-hidden
+              className="pointer-events-none absolute inset-0 overflow-hidden px-4 pt-3 pb-2 text-[17px] leading-relaxed break-words whitespace-pre-wrap"
+            >
+              <span className="text-transparent">{notes}</span>
+              <button
+                type="button"
+                tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={acceptGhost}
+                className="pointer-events-auto cursor-pointer text-muted-foreground/60 hover:text-muted-foreground"
+              >
+                {ghost}
+                <kbd className="ml-2 rounded-md border border-border px-1.5 py-0.5 align-middle font-sans text-[11px] text-muted-foreground">
+                  Tab
+                </kbd>
+              </button>
+            </div>
+          )}
+          {ghost && (
+            <span id="notes-completion" className="sr-only">
+              Press Tab to add “{ghost.trim()}”.
+            </span>
+          )}
+        </div>
         <div className="flex items-center justify-between gap-3 px-2 pb-1">
           <p className="hidden pl-2 text-sm text-muted-foreground sm:block">
             We keep your notes next to the form while you fill it in.
           </p>
-          <Button
-            size="sm"
-            className="ml-auto"
-            disabled={notes.trim().length < 8}
-            loading={suggesting}
-            onClick={() => suggest()}
-          >
-            <Sparkles aria-hidden />
-            Suggest a type
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <VoiceButton
+              onText={(spoken) => {
+                setNotes((n) => appendSpoken(n, spoken));
+                resetSuggestion();
+              }}
+            />
+            <Button
+              size="sm"
+              disabled={notes.trim().length < 8}
+              loading={suggesting}
+              onClick={() => suggest()}
+            >
+              <Sparkles aria-hidden />
+              Suggest a type
+            </Button>
+          </div>
         </div>
+        {!suggestion && (hints.types.length > 0 || hints.brands.length > 0) && (
+          <div
+            className="flex flex-wrap items-center gap-2 px-4 pt-1 pb-2 text-sm"
+            aria-live="polite"
+          >
+            <span className="text-muted-foreground">Sounds like:</span>
+            {hints.types.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => start(t)}
+                disabled={!!pendingType}
+                className="rounded-full border border-primary/30 bg-accent px-3 py-1 font-medium text-accent-foreground transition-colors hover:bg-accent/70 disabled:opacity-50"
+                title={`Start a ${t.name.toLowerCase()} request with these notes`}
+              >
+                {pendingType === t.id ? 'Opening…' : t.name}
+              </button>
+            ))}
+            {hints.brands.map((b) => (
+              <span
+                key={b.code}
+                className="rounded-full bg-secondary px-3 py-1 text-secondary-foreground"
+                title="We’ll fill in the brand for you"
+              >
+                {b.name}
+              </span>
+            ))}
+          </div>
+        )}
+        <BriefTips className="px-4 pt-1 pb-3 text-sm text-muted-foreground" />
       </motion.section>
 
       <AnimatePresence>
@@ -181,6 +330,60 @@ export function NewRequest() {
               )}
             </div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {shownPast && (
+          <motion.section
+            key={shownPast.typeId}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            aria-labelledby="past-work"
+            className="mt-6"
+          >
+            <h2 id="past-work" className="flex items-center gap-2 text-[17px] font-semibold">
+              <History className="size-4 text-muted-foreground" aria-hidden />
+              Done before
+              <span className="text-sm font-normal text-muted-foreground">
+                {shownPast.total} {getWorkType(shownPast.typeId)?.name.toLowerCase() ?? 'project'}
+                {shownPast.total === 1 ? '' : ' projects'} on the team’s board
+              </span>
+            </h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              If one of these is close, mention it in your notes or pick “Update something that
+              exists”.
+            </p>
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {shownPast.cards.map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-col rounded-2xl bg-card p-4 shadow-(--shadow-card)"
+                >
+                  <div className="text-xs text-muted-foreground">
+                    {[c.brand, c.date && formatDate(c.date).split(', ').slice(1).join(', ')]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                  <div className="mt-1 line-clamp-2 flex-1 text-[15px] leading-snug font-medium">
+                    {c.title}
+                  </div>
+                  {c.url && (
+                    <a
+                      href={c.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                    >
+                      {c.urlLabel}
+                      <ArrowUpRight className="size-3.5" aria-hidden />
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </motion.section>
         )}
       </AnimatePresence>
 

@@ -12,8 +12,9 @@ const AUTH_PAGES = [
   '/verify-email',
 ];
 
-// Open to everyone, signed in or not: public request links (/l/<token>).
-const PUBLIC_PAGES = ['/l'];
+// Open to everyone, signed in or not: public request links (/l/<token>) and the status page
+// for people who sent a request without an account (/track, its own email-code sign-in).
+const PUBLIC_PAGES = ['/l', '/track'];
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
