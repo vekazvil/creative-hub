@@ -20,7 +20,7 @@ const schema = z.object({
    * Key for the public pages (/l, /track), at least 16 characters. Unset: those pages stay
    * locked. Read directly by lib/access-key.ts, also in the proxy.
    */
-  PUBLIC_ACCESS_KEY: z.string().optional(),
+  GUEST_ACCESS_KEY: z.string().optional(),
   /** e.g. https://vilorefoods.monday.com, to link a sent request to its Monday item. */
   MONDAY_ACCOUNT_URL: z.url().optional().or(z.literal('')),
   /** The team's real Master Board, read only, for "done before" cards on What do you need?. */

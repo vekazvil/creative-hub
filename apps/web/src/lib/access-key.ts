@@ -4,7 +4,7 @@
  * assistant (they read our Monday data). Whoever is given the key types it once and gets a
  * signed cookie for 30 days.
  *
- * - The key lives only in PUBLIC_ACCESS_KEY (secret store). With no key set, nobody gets in:
+ * - The key lives only in GUEST_ACCESS_KEY (secret store). With no key set, nobody gets in:
  *   the pages stay locked rather than open.
  * - The cookie holds an expiry and an HMAC over it and a fingerprint of the key, signed with
  *   BETTER_AUTH_SECRET. It can't be forged, and changing the key signs everyone out.
@@ -13,7 +13,7 @@
 
 export const ACCESS_COOKIE = 'ch_access';
 export const ACCESS_DAYS = 30;
-/** Shortest key we accept in PUBLIC_ACCESS_KEY; shorter means locked. */
+/** Shortest key we accept in GUEST_ACCESS_KEY; shorter means locked. */
 export const MIN_KEY_LENGTH = 16;
 
 const enc = new TextEncoder();
@@ -48,7 +48,7 @@ function sameText(a: string, b: string): boolean {
 }
 
 function config() {
-  const key = process.env.PUBLIC_ACCESS_KEY?.trim() ?? '';
+  const key = process.env.GUEST_ACCESS_KEY?.trim() ?? '';
   const secret = process.env.BETTER_AUTH_SECRET ?? '';
   return key.length >= MIN_KEY_LENGTH && secret.length >= 32 ? { key, secret } : null;
 }
