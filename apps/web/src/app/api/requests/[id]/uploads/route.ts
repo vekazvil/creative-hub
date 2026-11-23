@@ -1,5 +1,8 @@
 import { ensureDriveFolder, uploadDriveFile } from '@creative-hub/connectors';
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+
+import { ACCESS_COOKIE, hasAccess } from '@/lib/access-key';
 
 import { getOwnRequest, getPublicRequest } from '@/lib/requests/data';
 import { getActiveLink } from '@/lib/public-links';
@@ -14,6 +17,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const url = new URL(request.url);
     const token = url.searchParams.get('token');
     if (token) {
+      // The public form's uploads need the access key too (the proxy skips /api).
+      if (!(await hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)))
+        return NextResponse.json({ error: 'Access key required.' }, { status: 401 });
       const link = await getActiveLink(token);
       const own = await getPublicRequest(link.id, id);
       if (own.request.status !== 'draft')
