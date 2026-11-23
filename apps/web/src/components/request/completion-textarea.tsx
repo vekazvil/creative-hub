@@ -10,6 +10,9 @@ import { cn } from '@/lib/utils';
  * brand the person (or the team) usually does this work for. Tab or a click takes it; typing on
  * replaces it. Shown only when the work is named but no brand is, with the caret at the end.
  */
+/** Asks `suggestBrand` for the brand used most for any kind of work. */
+export const ANY_TYPE = '*';
+
 export function CompletionTextarea({
   value,
   onValueChange,
@@ -37,7 +40,9 @@ export function CompletionTextarea({
     return () => clearTimeout(t);
   }, [value]);
   const hints = useMemo(() => describeHints(settled, brands), [settled, brands]);
-  const typeId = hints.types[0]?.id;
+  // Ending with "for" asks for a brand whatever the work is; then any type will do.
+  const endsWithFor = /\bfor\s*$/i.test(settled);
+  const typeId = hints.types[0]?.id ?? (endsWithFor ? ANY_TYPE : undefined);
 
   useEffect(() => {
     if (!typeId || typeId in brandForType) return;

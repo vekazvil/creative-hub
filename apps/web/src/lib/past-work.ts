@@ -104,7 +104,7 @@ export async function likelyBrandCode(email: string, typeId: string): Promise<st
         and(
           eq(requests.requesterEmail, email),
           sql`${requests.brandCode} is not null`,
-          ...(sameType ? [eq(requests.workType, typeId)] : []),
+          ...(sameType && typeId !== '*' ? [eq(requests.workType, typeId)] : []),
         ),
       )
       .groupBy(requests.brandCode)
@@ -122,7 +122,12 @@ export async function teamBrandCode(typeId: string): Promise<string | null> {
   const [team] = await getDb()
     .select({ code: pastWork.brandCode, n: count() })
     .from(pastWork)
-    .where(and(eq(pastWork.workType, typeId), sql`${pastWork.brandCode} is not null`))
+    .where(
+      and(
+        ...(typeId === '*' ? [] : [eq(pastWork.workType, typeId)]),
+        sql`${pastWork.brandCode} is not null`,
+      ),
+    )
     .groupBy(pastWork.brandCode)
     .orderBy(desc(count()))
     .limit(1);

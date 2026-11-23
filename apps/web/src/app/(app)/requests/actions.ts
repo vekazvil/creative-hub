@@ -156,7 +156,8 @@ export async function pastWorkFor(input: { typeId: string; brandCode?: string })
 export async function suggestBrandFor(typeId: string) {
   const { user } = await requireSession();
   const id = z.string().max(40).parse(typeId);
-  if (!getWorkType(id)) return null;
+  // '*': any kind of work, when the notes end with "for".
+  if (id !== '*' && !getWorkType(id)) return null;
   return likelyBrandCode(user.email, id);
 }
 
