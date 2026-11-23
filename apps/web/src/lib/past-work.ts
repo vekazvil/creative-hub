@@ -114,7 +114,12 @@ export async function likelyBrandCode(email: string, typeId: string): Promise<st
   if (mineForType?.code) return mineForType.code;
   const [mine] = await own(false);
   if (mine?.code) return mine.code;
-  const [team] = await db
+  return teamBrandCode(typeId);
+}
+
+/** The brand the team made most of this type of work for (no person to go by on a public link). */
+export async function teamBrandCode(typeId: string): Promise<string | null> {
+  const [team] = await getDb()
     .select({ code: pastWork.brandCode, n: count() })
     .from(pastWork)
     .where(and(eq(pastWork.workType, typeId), sql`${pastWork.brandCode} is not null`))

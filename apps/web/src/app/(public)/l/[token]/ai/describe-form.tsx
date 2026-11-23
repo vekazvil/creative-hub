@@ -1,16 +1,18 @@
 'use client';
 
+import type { Brand } from '@creative-hub/core';
 import { Check, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
-import { useEffect, useState, useTransition } from 'react';
+import { useCallback, useEffect, useState, useTransition } from 'react';
 
+import { CompletionTextarea } from '@/components/request/completion-textarea';
 import { Stepper } from '@/components/request/stepper';
 import { PUBLIC_STEPS } from '@/components/request/steps';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-import { buildFormWithAi } from '../actions';
+import { buildFormWithAi, suggestPublicBrand } from '../actions';
 
 const MIN_LENGTH = 20;
 
@@ -22,12 +24,16 @@ const EXAMPLES = [
 
 const BUILDING = ['Reading your description', 'Choosing the questions', 'Setting up your form'];
 
-export function DescribeForm({ token }: { token: string }) {
+export function DescribeForm({ token, brands }: { token: string; brands: Brand[] }) {
   const base = `/l/${token}`;
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
   const [building, start] = useTransition();
   const ready = text.trim().length >= MIN_LENGTH;
+  const suggestBrandForLink = useCallback(
+    (typeId: string) => suggestPublicBrand(token, typeId),
+    [token],
+  );
 
   function build() {
     setError(undefined);
@@ -69,13 +75,15 @@ export function DescribeForm({ token }: { token: string }) {
         <label htmlFor="describe" className="sr-only">
           Describe what you need
         </label>
-        <textarea
+        <CompletionTextarea
           id="describe"
           value={text}
-          onChange={(e) => {
-            setText(e.target.value);
+          onValueChange={(v) => {
+            setText(v);
             setError(undefined);
           }}
+          brands={brands}
+          suggestBrand={suggestBrandForLink}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ready && !building) build();
           }}

@@ -12,9 +12,10 @@ import {
 } from '@creative-hub/core';
 import { ArrowRight, ArrowUpRight, ChevronDown, History, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 
 import { BriefTips } from '@/components/request/brief-tips';
+import { CompletionTextarea } from '@/components/request/completion-textarea';
 import { Stepper } from '@/components/request/stepper';
 import { REQUEST_STEPS } from '@/components/request/steps';
 import { CampaignCard, TypeGrid } from '@/components/request/type-grid';
@@ -67,45 +68,6 @@ export function NewRequest({ brands }: { brands: Brand[] }) {
     };
   }, [pastType, pastBrand]);
   const shownPast = pastType && past?.typeId === pastType && past.cards.length ? past : undefined;
-
-  // Grey completion at the end of the notes: the likely brand when they named the work but no
-  // brand ("sell sheet" → " for La Costeña"). Tab or a click takes it; typing on replaces it.
-  const notesRef = useRef<HTMLTextAreaElement>(null);
-  const ghostRef = useRef<HTMLDivElement>(null);
-  const [caretAtEnd, setCaretAtEnd] = useState(true);
-  const [brandForType, setBrandForType] = useState<Record<string, string | null>>({});
-  const ghostType = hints.types[0]?.id;
-  useEffect(() => {
-    if (!ghostType || ghostType in brandForType) return;
-    let live = true;
-    suggestBrandFor(ghostType)
-      .then((code) => live && setBrandForType((m) => ({ ...m, [ghostType]: code })))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [ghostType, brandForType]);
-  const ghostBrand =
-    ghostType && hints.brands.length === 0
-      ? brands.find((b) => b.code === brandForType[ghostType] && b.code !== '00')
-      : undefined;
-  const ghost =
-    ghostBrand &&
-    notes === settled &&
-    caretAtEnd &&
-    !suggestion &&
-    notes.trim() &&
-    !/\n$/.test(notes)
-      ? /\bfor\s*$/i.test(notes)
-        ? `${/\s$/.test(notes) ? '' : ' '}${ghostBrand.name}`
-        : `${/\s$/.test(notes) ? '' : ' '}for ${ghostBrand.name}`
-      : '';
-  function acceptGhost() {
-    if (!ghost) return;
-    setNotes((n) => n + ghost);
-    resetSuggestion();
-    notesRef.current?.focus();
-  }
 
   function start(type: WorkType) {
     setPendingType(type.id);
@@ -164,60 +126,19 @@ export function NewRequest({ brands }: { brands: Brand[] }) {
         <label htmlFor="notes" className="sr-only">
           Describe what you need or paste your notes
         </label>
-        <div className="relative">
-          <textarea
-            ref={notesRef}
-            id="notes"
-            value={notes}
-            onChange={(e) => {
-              setNotes(e.target.value);
-              setCaretAtEnd(e.target.selectionStart === e.target.value.length);
-              resetSuggestion();
-            }}
-            onSelect={(e) =>
-              setCaretAtEnd(e.currentTarget.selectionStart === e.currentTarget.value.length)
-            }
-            onScroll={(e) => {
-              if (ghostRef.current) ghostRef.current.scrollTop = e.currentTarget.scrollTop;
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Tab' && !e.shiftKey && ghost) {
-                e.preventDefault();
-                acceptGhost();
-              }
-            }}
-            rows={3}
-            aria-describedby={ghost ? 'notes-completion' : undefined}
-            placeholder="Describe what you need or paste your notes, e.g. “We need a retractable banner for Pizza Expo in Las Vegas, showing three foodservice products.”"
-            className="block w-full resize-none rounded-2xl bg-transparent px-4 pt-3 pb-2 text-[17px] leading-relaxed outline-none placeholder:text-muted-foreground/70"
-          />
-          {ghost && (
-            <div
-              ref={ghostRef}
-              aria-hidden
-              className="pointer-events-none absolute inset-0 overflow-hidden px-4 pt-3 pb-2 text-[17px] leading-relaxed break-words whitespace-pre-wrap"
-            >
-              <span className="text-transparent">{notes}</span>
-              <button
-                type="button"
-                tabIndex={-1}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={acceptGhost}
-                className="pointer-events-auto cursor-pointer text-muted-foreground/60 hover:text-muted-foreground"
-              >
-                {ghost}
-                <kbd className="ml-2 rounded-md border border-border px-1.5 py-0.5 align-middle font-sans text-[11px] text-muted-foreground">
-                  Tab
-                </kbd>
-              </button>
-            </div>
-          )}
-          {ghost && (
-            <span id="notes-completion" className="sr-only">
-              Press Tab to add “{ghost.trim()}”.
-            </span>
-          )}
-        </div>
+        <CompletionTextarea
+          id="notes"
+          value={notes}
+          onValueChange={(v) => {
+            setNotes(v);
+            resetSuggestion();
+          }}
+          brands={brands}
+          suggestBrand={suggestBrandFor}
+          rows={3}
+          placeholder="Describe what you need or paste your notes, e.g. “We need a retractable banner for Pizza Expo in Las Vegas, showing three foodservice products.”"
+          className="block w-full resize-none rounded-2xl bg-transparent px-4 pt-3 pb-2 text-[17px] leading-relaxed outline-none placeholder:text-muted-foreground/70"
+        />
         <div className="flex items-center justify-between gap-3 px-2 pb-1">
           <p className="hidden pl-2 text-sm text-muted-foreground sm:block">
             We keep your notes next to the form while you fill it in.

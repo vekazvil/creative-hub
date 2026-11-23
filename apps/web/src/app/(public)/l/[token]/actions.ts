@@ -16,6 +16,7 @@ import { z } from 'zod';
 
 import { getAiClient, logAiCall } from '@/lib/ai';
 import { checkCode, requestSendCode, signInGuest } from '@/lib/guest';
+import { teamBrandCode } from '@/lib/past-work';
 import { getActiveLink } from '@/lib/public-links';
 import { formDataSchema, getPublicRequest, PUBLIC_SENDER_EMAIL } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
@@ -204,4 +205,11 @@ export async function submitPublicRequest(
   if (!res.ok) return res;
   await signInGuest(who.data.email);
   redirect(`/l/${token}/r/${id}`);
+}
+
+/** Grey brand completion on a public link: the brand the team usually does this work for. */
+export async function suggestPublicBrand(token: string, typeId: string) {
+  await getActiveLink(token);
+  const id = z.string().max(40).parse(typeId);
+  return teamBrandCode(id);
 }
