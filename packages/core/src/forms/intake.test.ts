@@ -125,6 +125,46 @@ describe('brands in the chat', () => {
     expect(brandTurn('99').unknownBrands).toEqual([]);
   });
 
+  it('keeps the owners and responsible people that are on the list', () => {
+    const people = [
+      { email: 'ana@vilore.com', name: 'Ana Ruiz', active: true },
+      { email: 'nabor@vilore.com', name: 'Nabor Etienne', active: true },
+      { email: 'old@vilore.com', name: 'Old Hand', active: false },
+    ];
+    const { state, rejected } = applyIntakeTurn(
+      emptyIntakeState(),
+      turn({
+        workType: 'event',
+        answers: [
+          { fieldId: 'owner', values: ['Ana Ruiz'], source: 'chat', note: null },
+          {
+            fieldId: 'responsible',
+            values: ['nabor@vilore.com, Ana Ruiz', 'Somebody Else', 'ana@vilore.com'],
+            source: 'chat',
+            note: null,
+          },
+        ],
+      }),
+      TEST_BRANDS,
+      people,
+    );
+    expect(state.values.owner).toEqual(['ana@vilore.com']);
+    expect(state.values.responsible).toEqual(['nabor@vilore.com', 'ana@vilore.com']);
+    expect(rejected).toEqual([]);
+
+    const none = applyIntakeTurn(
+      emptyIntakeState(),
+      turn({
+        workType: 'event',
+        answers: [{ fieldId: 'owner', values: ['Old Hand'], source: 'chat', note: null }],
+      }),
+      TEST_BRANDS,
+      people,
+    );
+    expect(none.state.values.owner).toBeUndefined();
+    expect(none.rejected).toEqual(['owner']);
+  });
+
   it('lists brands with their other names in the instructions', () => {
     const text = intakeInstructions(sell, '2026-11-05', 'Lucia', TEST_BRANDS);
     expect(text).toContain('- 01 LC · La Costeña (Costeña, La Costeña USA)');

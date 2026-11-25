@@ -31,10 +31,18 @@ export function canApprove(email: string) {
   return list.length === 0 || list.includes(email.toLowerCase());
 }
 
+/** Counts what the list shows: a request without its sent brief cannot be decided on. */
 export async function pendingApprovalCount() {
   const [row] = await getDb()
     .select({ n: count() })
     .from(requests)
+    .innerJoin(
+      briefVersions,
+      and(
+        eq(briefVersions.requestId, requests.id),
+        eq(briefVersions.version, requests.currentBriefVersion),
+      ),
+    )
     .where(eq(requests.status, 'pending_approval'));
   return row?.n ?? 0;
 }

@@ -27,6 +27,7 @@ import { findPastWork, likelyBrandCode } from '@/lib/past-work';
 import { formDataSchema, getOwnRequest } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
 import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
+import { askStatus } from '@/lib/requests/status';
 import { requireSession } from '@/lib/session';
 
 const { requests, events } = schema;
@@ -226,4 +227,15 @@ export async function deleteDraft(id: string) {
   });
   revalidatePath('/requests');
   redirect('/requests');
+}
+
+/** A question in the chat of one sent request. Only someone who may see the request can ask. */
+export async function askAboutRequest(requestId: string, question: string) {
+  const { user } = await requireSession();
+  const id = z.uuid().safeParse(requestId);
+  if (!id.success) return { ok: false as const, error: 'This request was not found.' };
+  const q = z.string().trim().min(1).max(2000).safeParse(question);
+  if (!q.success) return { ok: false as const, error: 'Ask a question first.' };
+  await getOwnRequest(id.data, user.email);
+  return askStatus(user.email, q.data, id.data);
 }

@@ -12,6 +12,8 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'sw
 export const metadata: Metadata = {
   title: { default: 'Creative Hub', template: '%s · Creative Hub' },
   description: 'Requests to the creative team',
+  // A private tool: kept out of search engines (the same rule goes out as a header, next.config).
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {

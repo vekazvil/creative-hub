@@ -1,4 +1,4 @@
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, FolderOpen, Hash, SquareKanban } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -17,8 +17,11 @@ export function RequestPlaces({
   places,
   waiting,
   integrations,
+  layout = 'list',
 }: {
   places: RequestPlacesData;
+  /** "tiles": three cards side by side, for a wide page. "list": rows, for a narrow card. */
+  layout?: 'list' | 'tiles';
   /** Waiting for approval: nothing is set up until it is approved. */
   waiting: boolean;
   /** Which integrations are connected at all. */
@@ -35,23 +38,88 @@ export function RequestPlaces({
   const rows = [
     {
       label: 'Monday item',
+      icon: SquareKanban,
       hint: 'Where the creative team tracks the work.',
       href: places.mondayUrl,
       status: status(integrations.monday, places.onMonday),
     },
     {
       label: 'Drive folder',
+      icon: FolderOpen,
       hint: 'Your brief and files.',
       href: places.driveUrl,
       status: status(integrations.drive),
     },
     {
       label: 'Slack channel',
+      icon: Hash,
       hint: 'Where the team talks about it.',
       href: places.slackUrl,
       status: status(integrations.slack),
     },
   ];
+  if (layout === 'tiles')
+    return (
+      <ul className="grid gap-3 sm:grid-cols-3">
+        {rows.map((r) => {
+          const Icon = r.icon;
+          const body = (
+            <>
+              <div className="flex items-start justify-between gap-2">
+                <span
+                  className={cn(
+                    'flex size-10 items-center justify-center rounded-xl',
+                    r.href
+                      ? 'bg-accent text-accent-foreground'
+                      : 'bg-secondary text-muted-foreground',
+                  )}
+                >
+                  <Icon className="size-5" aria-hidden />
+                </span>
+                {r.href && (
+                  <ArrowUpRight
+                    className="size-4 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary"
+                    aria-hidden
+                  />
+                )}
+              </div>
+              <div className="mt-3 text-[15px] font-semibold">{r.label}</div>
+              <p className="mt-0.5 text-[13px] text-muted-foreground">{r.hint}</p>
+              {!r.href && (
+                <span
+                  className={cn(
+                    'mt-3 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium',
+                    r.status === 'Not connected yet'
+                      ? 'bg-secondary text-muted-foreground'
+                      : 'bg-accent text-accent-foreground',
+                  )}
+                >
+                  {r.status}
+                </span>
+              )}
+            </>
+          );
+          return (
+            <li key={r.label}>
+              {r.href ? (
+                <a
+                  href={r.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group block h-full rounded-2xl border border-border p-4 transition-colors duration-200 hover:border-primary/40 hover:bg-muted/50"
+                >
+                  {body}
+                </a>
+              ) : (
+                <div className="h-full rounded-2xl border border-dashed border-border p-4">
+                  {body}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    );
   return (
     <section aria-labelledby="request-places" className="mt-8">
       <h2 id="request-places" className="text-[15px] font-semibold">

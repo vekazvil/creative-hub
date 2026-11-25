@@ -35,6 +35,7 @@ export function toSnapshot(item: Awaited<ReturnType<typeof readMondayItems>>[num
       .filter(Boolean),
     finalDeadline: isoDate(c[COL.finalDeadline]),
     draftDue: isoDate(c[COL.draftDue]),
+    timeTracked: item.timeTracking,
     updates: item.updates,
   };
   return snapshot;
@@ -107,6 +108,8 @@ export async function refreshTeamStatuses(
       people: status.people,
       finalDeadline: status.finalDeadline,
       draftDue: status.draftDue,
+      timeTrackedSeconds: status.timeTracked?.seconds ?? null,
+      timeRunning: status.timeTracked?.running ?? false,
       lastComment: status.lastComment,
       commentSummary: sameComment ? row.summary : null,
       summaryOfCommentId: sameComment ? row.summaryOf : null,

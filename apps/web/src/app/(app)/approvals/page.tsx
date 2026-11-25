@@ -16,7 +16,7 @@ export default async function ApprovalsPage() {
   const demo = urgentApprovers().length === 0;
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+    <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
       <h1 className="text-[34px] leading-tight font-semibold">To approve</h1>
       <p className="mt-1 text-[17px] text-muted-foreground">
         Urgent requests: the deadline is under 5 working days, so the PM or creative manager

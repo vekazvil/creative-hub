@@ -97,7 +97,7 @@ export function withRemovedFields(
 
 /** What every form already asks, so the model does not ask it again. */
 const ALREADY_ASKED =
-  'title, brand, co-brands, language, products and SKUs, objective, audience, key message, requester, first draft date, final files date, approver, priority, creative freedom, budget, file uploads and links';
+  'title, brand, co-brands, language, products and SKUs, objective, audience, key message, requester, first draft date, final files date, approver, owner, responsible people, priority, creative freedom, budget, file uploads and links';
 
 export function generateFormInstructions(): string {
   const catalog = orderedWorkTypes()

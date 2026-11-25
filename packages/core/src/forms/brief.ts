@@ -7,6 +7,8 @@ import { PM_SKILLS } from './pm-skills';
 import { getWorkType } from './work-types';
 
 export interface BriefRow {
+  /** Form field the row comes from, when there is one. */
+  id?: string;
   label: string;
   value: string;
   /** Section of the form to jump to when editing. */
@@ -38,6 +40,14 @@ export function displayValue(
   approvers: readonly Approver[] = [],
 ): string {
   if (!isFilled(value)) return '';
+  if (field.kind === 'people')
+    return [value!]
+      .flat()
+      .map((email) => {
+        const a = findApprover(approvers, email);
+        return a ? `${a.name} (${a.email})` : email;
+      })
+      .join(', ');
   if (Array.isArray(value)) return value.join(', ');
   if (field.kind === 'date') return formatDate(value!);
   if (field.kind === 'brand') {
@@ -76,7 +86,7 @@ export function buildBrief(
     if (!hit) return null;
     const value = displayValue(hit.field, sectionValue(data, hit.section, id), brands, approvers);
     if (!value && !hit.field.required) return null;
-    return { label: labelOverride ?? hit.field.label, value, sectionId: hit.section.id };
+    return { id, label: labelOverride ?? hit.field.label, value, sectionId: hit.section.id };
   };
   const rows = (list: (BriefRow | null)[]) => list.filter((r): r is BriefRow => r !== null);
 
@@ -136,6 +146,7 @@ export function buildBrief(
         },
         row(F.priority),
         {
+          id: 'dates',
           label: 'First draft and final files',
           value: draft && final ? `${draft} · ${final}` : draft || final,
           sectionId: 'dates',
@@ -170,7 +181,9 @@ export function buildBrief(
       title: 'Management',
       rows: rows([
         row(F.approver),
-        { label: 'Requester', value: requester },
+        row(F.owner),
+        row(F.responsible),
+        { id: F.requester, label: 'Requester', value: requester },
         { label: 'Subitems', value: subitemsText(type) },
         // Answers to the PM agent's questions, so the team sees them with the brief.
         ...(data.pm?.answered ?? []).map((a, i) => ({

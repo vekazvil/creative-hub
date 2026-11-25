@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
   // One Docker image for web and worker (task 1.8) uses the standalone output.
   output: 'standalone',
   outputFileTracingRoot: new URL('../../', import.meta.url).pathname,
+  // Keep every response out of search engines, also files and API answers that have no <head>.
+  async headers() {
+    return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }];
+  },
   transpilePackages: [
     '@creative-hub/core',
     '@creative-hub/db',

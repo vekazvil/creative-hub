@@ -53,6 +53,8 @@ export function FieldControl(props: ControlProps) {
       return <BrandPicker {...props} />;
     case 'person':
       return <ApproverPicker {...props} />;
+    case 'people':
+      return <PeoplePicker {...props} />;
     case 'file':
       return <FilePicker {...props} />;
     case 'auto':
@@ -399,6 +401,149 @@ function ApproverPicker({ id, field, value, onChange, invalid }: ControlProps) {
                 <span className="block truncate text-[13px] text-muted-foreground">{a.email}</span>
               </span>
               {a.email === selected?.email && <Check className="size-4 shrink-0 text-primary" />}
+            </li>
+          ))}
+        </motion.ul>
+      )}
+    </div>
+  );
+}
+
+/** Several people from the approvers list: chips for the picked ones, search to add more. */
+function PeoplePicker({ id, field, value, onChange, invalid }: ControlProps) {
+  const listId = useId();
+  const approvers = use(ApproversContext);
+  const emails = useMemo(() => [value ?? []].flat().filter(Boolean), [value]);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  const options = useMemo(() => searchApprovers(approvers, query), [approvers, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  // The list stays open so several people can be picked in a row.
+  const toggle = (email: string) => {
+    onChange(emails.includes(email) ? emails.filter((e) => e !== email) : [...emails, email]);
+    setQuery('');
+  };
+
+  return (
+    <div ref={wrap} className="relative">
+      {emails.length > 0 && (
+        <ul className="mb-2 flex flex-wrap gap-1.5">
+          {emails.map((email) => {
+            const person = findApprover(approvers, email);
+            return (
+              <li
+                key={email}
+                className={cn(
+                  'flex items-center gap-1 rounded-full bg-muted py-1 pr-1 pl-3 text-[14px]',
+                  !person?.active && 'text-destructive',
+                )}
+              >
+                <span className="max-w-48 truncate">{person?.name ?? email}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${person?.name ?? email}`}
+                  onClick={() => toggle(email)}
+                  className="grid size-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <input
+        id={id}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
+        aria-invalid={invalid || undefined}
+        value={query}
+        placeholder={emails.length ? 'Add another person' : field.placeholder}
+        onFocus={() => {
+          setOpen(true);
+          setActive(0);
+        }}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+          setActive(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setOpen(true);
+            setActive((a) => Math.min(a + 1, options.length - 1));
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setActive((a) => Math.max(a - 1, 0));
+          } else if (e.key === 'Enter' && open && options[active]) {
+            e.preventDefault();
+            toggle(options[active].email);
+          } else if (e.key === 'Backspace' && !query && emails.length) {
+            toggle(emails.at(-1)!);
+          } else if (e.key === 'Escape') {
+            setOpen(false);
+          }
+        }}
+        className={cn(inputBase, 'h-12 pr-10')}
+      />
+      <ChevronsUpDown className="pointer-events-none absolute right-3.5 bottom-4 size-4 text-muted-foreground" />
+      {open && (
+        <motion.ul
+          id={listId}
+          role="listbox"
+          aria-multiselectable
+          initial={{ opacity: 0, y: -4, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.15 }}
+          className="absolute z-20 mt-2 max-h-72 w-full overflow-auto rounded-2xl border border-border bg-popover p-1.5 shadow-(--shadow-float)"
+        >
+          {options.length === 0 && (
+            <li className="px-3 py-2.5 text-[15px] text-muted-foreground">
+              {approvers.some((a) => a.active)
+                ? 'Nobody matches. People are added on the Approvers page.'
+                : 'No people yet. Add them on the Approvers page.'}
+            </li>
+          )}
+          {options.map((a, i) => (
+            <li
+              key={a.email}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={emails.includes(a.email)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => toggle(a.email)}
+              onMouseEnter={() => setActive(i)}
+              className={cn(
+                'flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-[15px]',
+                i === active && 'bg-muted',
+              )}
+            >
+              <span className="min-w-0">
+                <span className="block truncate">
+                  {a.name}
+                  {a.title && (
+                    <span className="ml-2 text-[13px] text-muted-foreground">{a.title}</span>
+                  )}
+                </span>
+                <span className="block truncate text-[13px] text-muted-foreground">{a.email}</span>
+              </span>
+              {emails.includes(a.email) && <Check className="size-4 shrink-0 text-primary" />}
             </li>
           ))}
         </motion.ul>

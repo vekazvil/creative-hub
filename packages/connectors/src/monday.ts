@@ -172,6 +172,8 @@ export interface MondayItemRead {
   groupTitle: string;
   /** Column text by column title, as shown on the board. */
   columns: Record<string, string>;
+  /** The board's time tracker: seconds logged so far and whether a timer is running now. */
+  timeTracking: { seconds: number; running: boolean } | null;
   /** Newest first. Author null for automations. */
   updates: { id: string; at: string; author: string | null; text: string }[];
 }
@@ -183,7 +185,12 @@ export async function readMondayItems(itemIds: string[]): Promise<MondayItemRead
     items: {
       id: string;
       group: { title: string } | null;
-      column_values: { text: string | null; column: { title: string } }[];
+      column_values: {
+        text: string | null;
+        column: { title: string };
+        duration?: number | null;
+        running?: boolean | null;
+      }[];
       updates: {
         id: string;
         created_at: string;
@@ -192,13 +199,17 @@ export async function readMondayItems(itemIds: string[]): Promise<MondayItemRead
       }[];
     }[];
   }>(
-    `query($i:[ID!]){ items(ids:$i, limit:100){ id group{ title } column_values{ text column{ title } } updates(limit:10){ id created_at text_body creator{ name } } } }`,
+    `query($i:[ID!]){ items(ids:$i, limit:100){ id group{ title } column_values{ text column{ title } ... on TimeTrackingValue { duration running } } updates(limit:10){ id created_at text_body creator{ name } } } }`,
     { i: itemIds.slice(0, 100) },
   );
   return d.items.map((it) => ({
     id: it.id,
     groupTitle: it.group?.title ?? '',
     columns: Object.fromEntries(it.column_values.map((c) => [c.column.title, c.text ?? ''])),
+    timeTracking: (() => {
+      const t = it.column_values.find((c) => typeof c.duration === 'number');
+      return t ? { seconds: t.duration!, running: !!t.running } : null;
+    })(),
     updates: it.updates.map((u) => ({
       id: u.id,
       at: u.created_at,

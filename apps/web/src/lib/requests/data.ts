@@ -149,6 +149,19 @@ export async function getOwnRequest(id: string, email: string) {
   return withType(row);
 }
 
+/** A sent request of this email, for a guest signed in on the status page (/track). */
+export async function getGuestRequest(id: string, email: string) {
+  if (!z.uuid().safeParse(id).success) notFound();
+  const [row] = await getDb()
+    .select()
+    .from(requests)
+    .where(
+      and(eq(requests.id, id), eq(requests.requesterEmail, email), ne(requests.status, 'draft')),
+    )
+    .limit(1);
+  return withType(row);
+}
+
 /** The request's form type, resolved against its draft (a generated form lives there). */
 export function withType(row: (typeof requests)['$inferSelect'] | undefined) {
   if (!row) notFound();
@@ -365,13 +378,24 @@ export async function getRequestPlaces(requestId: string, mondayAccountUrl?: str
       .where(eq(projects.requestId, requestId))
       .limit(1),
   ]);
+  return { projectNumber: project?.number, ...placesFromOperations(ops, mondayAccountUrl) };
+}
+
+/** Links to a request's Monday item, Drive folder and Slack channel, from its finished steps. */
+export function placesFromOperations(
+  ops: {
+    operation: string;
+    externalId: string | null;
+    response: Record<string, unknown> | null;
+  }[],
+  mondayAccountUrl?: string,
+) {
   const op = (name: string) => ops.find((o) => o.operation === name && o.externalId);
   const monday = op('monday.item');
   const drive = op('drive.folder');
   const boardId = monday?.response?.boardId;
   const base = mondayAccountUrl?.replace(/\/+$/, '');
   return {
-    projectNumber: project?.number,
     mondayUrl:
       monday && base && (typeof boardId === 'string' || typeof boardId === 'number')
         ? `${base}/boards/${boardId}/pulses/${monday.externalId}`

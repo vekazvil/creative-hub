@@ -1,0 +1,3 @@
+ALTER TABLE "status_messages" ADD COLUMN "request_id" uuid;--> statement-breakpoint
+ALTER TABLE "status_messages" ADD CONSTRAINT "status_messages_request_id_requests_id_fk" FOREIGN KEY ("request_id") REFERENCES "public"."requests"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "status_messages_request_idx" ON "status_messages" USING btree ("request_id","email","id");

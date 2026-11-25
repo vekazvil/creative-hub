@@ -121,6 +121,7 @@ export function intakeInstructions(
     `- date fields: YYYY-MM-DD, only for dates the requester gave. Today is ${today} (Texas). Resolve "next Friday" etc. from today. A date without a year is its next occurrence (never a past date).`,
     '- brand field: the brand code (e.g. "01") when the brand is in the list below, also when the requester used another name for it. If they name a brand that is not in the list, return the name exactly as they said it; it goes to an admin, so ask which listed brand it belongs under.',
     '- person field (approver): the email of one person from the approvers list below. If the requester names someone who is not on the list, leave it out and say they can pick from the list in the form.',
+    '- people fields (owner, responsible): the emails of one or more people from the same list, one per value. Leave out anyone who is not on the list and say they can pick from the list in the form.',
     '- Return only answers that are new or changed in this turn.',
     '',
     'Brands (code short · name, other names in brackets):',
@@ -244,6 +245,15 @@ export function mergeAnswers(
       }
       values = [hit.email];
     }
+    if (f?.kind === 'people') {
+      // Same list; names the model could not match are dropped, the rest are kept.
+      const said = a.values.flatMap((v) => v.split(/[,;\n]/));
+      values = [...new Set(said.flatMap((v) => matchApprover(approvers, v)?.email ?? []))];
+      if (!values.length) {
+        rejected.push(a.fieldId);
+        continue;
+      }
+    }
     const value = f ? cleanValue(f, values) : undefined;
     // Product data only ever comes from the requester's own words.
     if (!f || value === undefined || (f.id === 'products' && a.source === 'ai')) {
@@ -260,6 +270,8 @@ function cleanValue(f: FieldDef, values: string[]): FieldValue | undefined {
   const vals = values.map((v) => v.trim()).filter(Boolean);
   if (vals.length === 0) return undefined;
   switch (f.kind) {
+    case 'people':
+      return vals;
     case 'multi': {
       const ok = vals.filter((v) => f.options!.includes(v));
       return ok.length ? ok : undefined;

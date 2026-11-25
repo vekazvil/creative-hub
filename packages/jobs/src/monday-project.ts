@@ -18,6 +18,8 @@ export const COL = {
   draftDue: '✏️ Draft Due Date',
   finalDeadline: '🏁 Final Deadline',
   approver: '🪙 Approver',
+  owner: '👑 Owner',
+  responsible: '🙋 Responsible',
   category: '📂 Category / Task Type',
   brand: '🏷️ Brand',
   drive: '📁 Drive Working Files',
@@ -72,7 +74,8 @@ export interface MondayProjectPlan {
   group: string;
   /** Values by column title, in Monday's column_values format. */
   values: Record<string, unknown>;
-  approverEmail: string | null;
+  /** Emails by people column title: approver, owners and responsible people. Empty ones left out. */
+  people: Record<string, string[]>;
   subitems: string[];
 }
 
@@ -99,19 +102,27 @@ export function mondayProjectPlan(opts: {
   const finalDeadline = iso(v[F.finalFiles]);
   if (finalDeadline) values[COL.finalDeadline] = { date: finalDeadline };
   if (driveUrl) values[COL.drive] = { url: driveUrl, text: `${project.number} folder` };
+  const people: Record<string, string[]> = {};
+  for (const [column, fieldId] of [
+    [COL.approver, F.approver],
+    [COL.owner, F.owner],
+    [COL.responsible, F.responsible],
+  ] as const) {
+    const emails = [v[fieldId] ?? []].flat().filter(Boolean);
+    if (emails.length) people[column] = emails;
+  }
 
   return {
     name: `${project.number} – ${brand.short ?? brand.name} – ${project.name}`,
     group: MONDAY_GROUP,
     values,
-    approverEmail:
-      typeof v[F.approver] === 'string' && v[F.approver] ? String(v[F.approver]) : null,
+    people,
     subitems: processSubitems(type, data, project.name),
   };
 }
 
 /** Copy → Design → Review → Deployment, once per piece for a campaign. None for website work. */
-function processSubitems(type: WorkType, data: RequestFormData, title: string): string[] {
+export function processSubitems(type: WorkType, data: RequestFormData, title: string): string[] {
   if (type.process) return [];
   if (type.id !== 'campaign') return PROCESS_STEPS.map((s) => `${title} – ${s}`);
   const seen = new Map<string, number>();

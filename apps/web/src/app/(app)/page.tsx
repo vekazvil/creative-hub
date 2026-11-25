@@ -6,7 +6,7 @@ import { RequestCard } from '@/components/request/request-card';
 import { getBrands } from '@/lib/brands';
 import { freshTeamStatus } from '@/lib/jobs';
 import { listOwnRequests, sentRequestIds } from '@/lib/requests/data';
-import { groupOpen } from '@/lib/requests/groups';
+import { groupOpen, OPEN_STATUSES } from '@/lib/requests/groups';
 import { requireSession } from '@/lib/session';
 
 import { DescribeBox } from './describe-box';
@@ -36,10 +36,11 @@ export default async function HomePage() {
   const today = todayInTexas();
   const brandName = (code: string | null) => brands.find((b) => b.code === code)?.name;
 
-  // Most pressing first inside a group: nearest deadline, then no date.
-  const byDue = [...rows].sort((a, b) =>
-    (a.finalFilesOn ?? '9999').localeCompare(b.finalFilesOn ?? '9999'),
-  );
+  // Most pressing first inside a group: nearest deadline, then no date. Drafts are not open
+  // with the team; they are counted on their own line below.
+  const byDue = rows
+    .filter((r) => OPEN_STATUSES.includes(r.status))
+    .sort((a, b) => (a.finalFilesOn ?? '9999').localeCompare(b.finalFilesOn ?? '9999'));
   const groups = groupOpen(byDue).filter((g) => g.rows.length > 0);
   const openCount = groups.reduce((n, g) => n + g.rows.length, 0);
   const drafts = rows.filter((r) => r.status === 'draft').length;

@@ -28,6 +28,8 @@ export interface MondayItemSnapshot {
   responsible: string[];
   finalDeadline: string | null;
   draftDue: string | null;
+  /** Seconds logged in the board's time tracker, and whether a timer is running now. */
+  timeTracked?: { seconds: number; running: boolean } | null;
   /** Newest first. Author null for automations. */
   updates: { id: string; at: string; author: string | null; text: string }[];
 }
@@ -45,6 +47,8 @@ export interface TeamStatus {
   statusLabel: string | null;
   finalDeadline: string | null;
   draftDue: string | null;
+  /** Seconds logged in the board's time tracker, and whether a timer is running now. */
+  timeTracked?: { seconds: number; running: boolean } | null;
   /** The newest comment a person wrote, not a brief, meeting notes or an automation. */
   lastComment: TeamComment | null;
 }
@@ -91,6 +95,7 @@ export function readTeamStatus(item: MondayItemSnapshot): TeamStatus {
     statusLabel: item.statusLabel,
     finalDeadline: item.finalDeadline,
     draftDue: item.draftDue,
+    timeTracked: item.timeTracked ?? null,
     lastComment: lastHumanComment(item.updates),
   };
 }
@@ -105,6 +110,14 @@ const PHASE_TEXT: Record<TeamPhase, string> = {
   cancelled: 'Cancelled',
 };
 
+/** Logged time in words: 5400 → "1h 30m", 600 → "10m", 0 → "0m". */
+export function formatTracked(seconds: number): string {
+  const minutes = Math.round(Math.max(0, seconds) / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+}
+
 /** First names: "Florence Delitzsch, Paula Vanesa Espinosa" → "Florence and Paula". */
 export function firstNames(people: string[]): string {
   const names = people.map((p) => p.split(' ')[0]!).filter(Boolean);
@@ -112,18 +125,34 @@ export function firstNames(people: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-/** One line for the card: "Waiting on you" or "In production · with Florence and Paula". */
-export function teamStatusLine(s: Pick<TeamStatus, 'phase' | 'people'>): string {
+/**
+ * One line for the card, with the status as the team has it on their board: "Not started · with
+ * Florence and Paula". Our own word for the phase is used only when the board has no status,
+ * and "Waiting on you" always leads when the team needs something from the requester.
+ */
+export function teamStatusLine(
+  s: Pick<TeamStatus, 'phase' | 'people'> & { statusLabel?: string | null },
+): string {
+  const label = s.statusLabel?.trim();
+  const status =
+    s.phase === 'waiting_on_you'
+      ? `${PHASE_TEXT.waiting_on_you}${label ? ` · ${label}` : ''}`
+      : label || PHASE_TEXT[s.phase];
   const who = firstNames(s.people);
   if (s.phase === 'waiting_on_you' || s.phase === 'delivered' || s.phase === 'cancelled' || !who)
-    return PHASE_TEXT[s.phase];
-  return `${PHASE_TEXT[s.phase]} · with ${who}`;
+    return status;
+  return `${status} · with ${who}`;
 }
 
 /** The same, in words for the status assistant. */
 export function teamStatusForAssistant(s: TeamStatus & { commentSummary?: string | null }): string {
   const parts = [teamStatusLine(s)];
-  if (s.statusLabel) parts.push(`board status "${s.statusLabel}"`);
+  if (s.timeTracked)
+    parts.push(
+      s.timeTracked.seconds || s.timeTracked.running
+        ? `time tracked on the board so far: ${formatTracked(s.timeTracked.seconds)}${s.timeTracked.running ? ' (a timer is running now)' : ''}`
+        : 'no time tracked on the board yet',
+    );
   if (s.lastComment)
     parts.push(
       `last comment from ${s.lastComment.author} on ${s.lastComment.at.slice(0, 10)}: ${

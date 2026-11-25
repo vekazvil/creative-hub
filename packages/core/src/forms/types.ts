@@ -11,6 +11,7 @@ export type FieldKind =
   | 'file'
   | 'brand' // searchable brand list
   | 'person' // pick from the approvers list; stores the email
+  | 'people' // several from the approvers list; stores their emails
   | 'auto'; // filled by the system, read-only
 
 export interface FieldDef {
@@ -54,7 +55,7 @@ export interface WorkType {
 /** Compact authoring format used in `work-types.data.ts`. */
 export interface RawField {
   label: string;
-  kind: Exclude<FieldKind, 'brand' | 'person' | 'auto'>;
+  kind: Exclude<FieldKind, 'brand' | 'person' | 'people' | 'auto'>;
   req?: boolean;
   opts?: string[];
   ph?: string;

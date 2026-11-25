@@ -1,4 +1,4 @@
-import { date, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { requests } from './requests';
 
@@ -19,6 +19,10 @@ export const teamStatuses = pgTable('team_statuses', {
   people: text().array().notNull().default([]),
   finalDeadline: date(),
   draftDue: date(),
+  /** Seconds logged in the board's "⏲ Time tracking" column; null until it is read. */
+  timeTrackedSeconds: integer(),
+  /** A timer is running on the item right now. */
+  timeRunning: boolean().notNull().default(false),
   /** The newest comment a person wrote: { id, author, at, text }. */
   lastComment: jsonb().$type<{ id: string; author: string; at: string; text: string }>(),
   /** One-sentence summary of `lastComment`, and which comment it was made from. */

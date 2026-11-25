@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   firstNames,
+  formatTracked,
   lastHumanComment,
   readTeamStatus,
   teamPhase,
+  teamStatusForAssistant,
   teamStatusLine,
   type MondayItemSnapshot,
 } from './team-status';
@@ -59,12 +61,31 @@ describe('teamStatusLine', () => {
     draftDue: null,
     updates: [],
   };
-  it('says the phase and who has it', () => {
-    expect(teamStatusLine(readTeamStatus(item))).toBe('In production · with Florence and Paula');
+  it('says the status from the board and who has it', () => {
+    expect(teamStatusLine(readTeamStatus(item))).toBe('In Progress · with Florence and Paula');
+    expect(
+      teamStatusLine(
+        readTeamStatus({ ...item, groupTitle: '📥 Brief & Planning', statusLabel: 'Not started' }),
+      ),
+    ).toBe('Not started · with Florence and Paula');
     expect(teamStatusLine(readTeamStatus({ ...item, statusLabel: 'For Feedback' }))).toBe(
-      'Waiting on you',
+      'Waiting on you · For Feedback',
     );
-    expect(teamStatusLine(readTeamStatus({ ...item, responsible: [] }))).toBe('In production');
+    expect(teamStatusLine(readTeamStatus({ ...item, responsible: [] }))).toBe('In Progress');
+  });
+  it('falls back to our word for the phase when the board has no status', () => {
+    expect(teamStatusLine(readTeamStatus({ ...item, statusLabel: null }))).toBe(
+      'In production · with Florence and Paula',
+    );
+  });
+  it('tells the assistant the time tracked on the board', () => {
+    const tracked = (seconds: number, running = false) =>
+      teamStatusForAssistant(readTeamStatus({ ...item, timeTracked: { seconds, running } }));
+    expect(tracked(5400)).toContain('time tracked on the board so far: 1h 30m');
+    expect(tracked(600, true)).toContain('10m (a timer is running now)');
+    expect(tracked(0)).toContain('no time tracked on the board yet');
+    expect(teamStatusForAssistant(readTeamStatus(item))).not.toContain('time tracked');
+    expect(formatTracked(3600)).toBe('1h');
   });
   it('lists first names', () => {
     expect(firstNames(['Ana Sanchez', 'Nabor Etienne', 'Florence D'])).toBe(

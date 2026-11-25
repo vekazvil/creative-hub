@@ -36,6 +36,8 @@ export interface RequestCardRow {
   publicLinkId: string | null;
   /** From the team's Monday item, once it has been read. */
   teamPhase?: string | null;
+  /** The status as the team has it on their board, e.g. "Not started". */
+  teamStatusLabel?: string | null;
   teamPeople?: string[] | null;
   teamSummary?: string | null;
 }
@@ -118,7 +120,11 @@ export function RequestCard({
 function TeamLine({ row }: { row: RequestCardRow }) {
   const phase = row.teamPhase as TeamPhase;
   const waiting = phase === 'waiting_on_you';
-  const line = teamStatusLine({ phase, people: row.teamPeople ?? [] });
+  const line = teamStatusLine({
+    phase,
+    people: row.teamPeople ?? [],
+    statusLabel: row.teamStatusLabel,
+  });
   return (
     <p
       className={cn(

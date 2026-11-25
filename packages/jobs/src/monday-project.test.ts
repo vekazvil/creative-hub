@@ -16,6 +16,8 @@ describe('mondayProjectPlan', () => {
           first_draft: '2026-12-01',
           final_files: '2026-12-08',
           approver: 'florence@vilore.com',
+          owner: ['ana@vilore.com'],
+          responsible: ['ana@vilore.com', 'nabor@vilore.com'],
         },
       },
       project,
@@ -30,7 +32,11 @@ describe('mondayProjectPlan', () => {
     expect(plan.values[COL.brand]).toEqual({ labels: ['La Costeña'] });
     expect(plan.values[COL.category]).toEqual({ labels: ['Tradeshow / Event Materials'] });
     expect(plan.values[COL.drive]).toBeUndefined();
-    expect(plan.approverEmail).toBe('florence@vilore.com');
+    expect(plan.people).toEqual({
+      [COL.approver]: ['florence@vilore.com'],
+      [COL.owner]: ['ana@vilore.com'],
+      [COL.responsible]: ['ana@vilore.com', 'nabor@vilore.com'],
+    });
     expect(plan.subitems).toEqual([
       'Pizza Expo booth – Copy',
       'Pizza Expo booth – Design',

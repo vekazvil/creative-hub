@@ -4,6 +4,7 @@ import {
   resolveWorkType,
   slackChannelName,
   slackKickoffText,
+  subitemsText,
   type RequestFormData,
   type RequestMode,
 } from '@creative-hub/core';
@@ -28,7 +29,8 @@ import {
   uploadDriveFile,
 } from '@creative-hub/connectors';
 
-import { COL, mondayProjectPlan } from './monday-project';
+import { briefDocHtml, GOOGLE_DOC_MIME } from './brief-doc';
+import { mondayProjectPlan, processSubitems } from './monday-project';
 
 const {
   outbox,
@@ -273,6 +275,25 @@ export function createJobRunner(db: Database) {
         bytes,
       });
     }
+    // The same brief as an editable Google Doc, next to the files it describes.
+    const docName = `${project.number} - Brief`;
+    if (!(await findDriveChild(assetsFolder.id, docName))) {
+      await uploadDriveFile({
+        name: docName,
+        mimeType: 'text/html',
+        convertTo: GOOGLE_DOC_MIME,
+        parentId: assetsFolder.id,
+        bytes: Buffer.from(
+          briefDocHtml({
+            project,
+            brief,
+            subtasks: processSubitems(type, briefData, project.name),
+            subtasksNote: subitemsText(type),
+          }),
+          'utf8',
+        ),
+      });
+    }
     const uploads = Array.isArray(briefData.uploads) ? briefData.uploads : [];
     for (const upload of uploads) {
       if (!upload || typeof upload !== 'object' || !('id' in upload) || !('name' in upload))
@@ -441,11 +462,15 @@ export function createJobRunner(db: Database) {
       const id = columnId.get(title);
       if (id) values[id] = value;
     }
-    if (MONDAY_ASSIGN_PEOPLE && plan.approverEmail && columnId.has(COL.approver)) {
-      const id = (await findMondayUserIds([plan.approverEmail])).get(
-        plan.approverEmail.toLowerCase(),
-      );
-      if (id) values[columnId.get(COL.approver)!] = { personsAndTeams: [{ id, kind: 'person' }] };
+    if (MONDAY_ASSIGN_PEOPLE) {
+      // Approver, owners and responsible people; anyone Monday does not know is left out.
+      const userIds = await findMondayUserIds([...new Set(Object.values(plan.people).flat())]);
+      for (const [title, emails] of Object.entries(plan.people)) {
+        const ids = emails.flatMap((e) => userIds.get(e.toLowerCase()) ?? []);
+        const column = columnId.get(title);
+        if (column && ids.length)
+          values[column] = { personsAndTeams: ids.map((id) => ({ id, kind: 'person' })) };
+      }
     }
     const itemId =
       (await findMondayItemByName(board.id, plan.name))?.id ??

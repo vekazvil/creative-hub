@@ -110,6 +110,8 @@ export async function uploadDriveFile(input: {
   mimeType: string;
   parentId: string;
   bytes: Buffer;
+  /** Google type to convert to, e.g. a Doc from HTML. The file is then stored as that type. */
+  convertTo?: string;
 }): Promise<DriveFile> {
   const token = await accessToken();
   const response = await fetch(
@@ -124,7 +126,7 @@ export async function uploadDriveFile(input: {
       },
       body: JSON.stringify({
         name: input.name,
-        mimeType: input.mimeType,
+        mimeType: input.convertTo ?? input.mimeType,
         parents: [input.parentId],
       }),
     },
@@ -161,4 +163,86 @@ export async function moveDriveFile(fileId: string, newParentId: string) {
     fields: 'id,name,parents',
   });
   return api<DriveFile>(`/files/${encodeURIComponent(fileId)}?${params}`, { method: 'PATCH' });
+}
+
+export interface DriveListedFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  /** Link that opens the file in Drive. */
+  url: string;
+  modifiedTime: string | null;
+  /** Subfolder it sits in, e.g. "Briefing and Assets"; null at the top. */
+  folder: string | null;
+}
+
+async function listChildren(parentId: string) {
+  const params = new URLSearchParams({
+    q: `'${parentId.replaceAll("'", "\\'")}' in parents and trashed = false`,
+    fields: 'files(id,name,mimeType,webViewLink,modifiedTime)',
+    pageSize: '200',
+    orderBy: 'folder,name',
+    corpora: 'allDrives',
+    includeItemsFromAllDrives: 'true',
+  });
+  const result = await api<{
+    files: {
+      id: string;
+      name: string;
+      mimeType: string;
+      webViewLink?: string;
+      modifiedTime?: string;
+    }[];
+  }>(`/files?${params}`);
+  return result.files;
+}
+
+/** Read only: the files in a folder and in its direct subfolders, with links to open them. */
+export async function listDriveFiles(folderId: string): Promise<DriveListedFile[]> {
+  const top = await listChildren(folderId);
+  const out: DriveListedFile[] = [];
+  const toFile = (f: (typeof top)[number], folder: string | null): DriveListedFile => ({
+    id: f.id,
+    name: f.name,
+    mimeType: f.mimeType,
+    url: f.webViewLink ?? `https://drive.google.com/open?id=${f.id}`,
+    modifiedTime: f.modifiedTime ?? null,
+    folder,
+  });
+  for (const f of top) {
+    if (f.mimeType !== FOLDER_MIME) out.push(toFile(f, null));
+    else
+      for (const child of await listChildren(f.id))
+        if (child.mimeType !== FOLDER_MIME) out.push(toFile(child, f.name));
+  }
+  return out;
+}
+
+/**
+ * Read only: a file's content as a stream, for showing it inside the app to people who have no
+ * Drive access. Google Docs, Sheets and Slides come as PDF.
+ */
+export async function downloadDriveFile(fileId: string): Promise<{
+  body: ReadableStream<Uint8Array>;
+  name: string;
+  mimeType: string;
+  size: number | null;
+}> {
+  const meta = await api<{ name: string; mimeType: string; size?: string }>(
+    `/files/${encodeURIComponent(fileId)}?fields=name,mimeType,size`,
+  );
+  const native = meta.mimeType.startsWith('application/vnd.google-apps.');
+  const token = await accessToken();
+  const url = native
+    ? `${DRIVE_API}/files/${encodeURIComponent(fileId)}/export?mimeType=application%2Fpdf`
+    : `${DRIVE_API}${withAllDrives(`/files/${encodeURIComponent(fileId)}?alt=media`)}`;
+  const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  if (!response.ok || !response.body)
+    throw new Error(`Google Drive download failed (${response.status})`);
+  return {
+    body: response.body,
+    name: native ? `${meta.name}.pdf` : meta.name,
+    mimeType: native ? 'application/pdf' : meta.mimeType,
+    size: native || !meta.size ? null : Number(meta.size),
+  };
 }

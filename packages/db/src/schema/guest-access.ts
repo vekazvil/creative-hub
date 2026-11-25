@@ -2,6 +2,7 @@ import { bigint, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-
 
 import { createdAt } from './_shared';
 import { chatRole } from './enums';
+import { requests } from './requests';
 
 /*
  * Status access for people who sent a request without an account (public link). They sign in
@@ -24,15 +25,22 @@ export const guestCodes = pgTable(
   (t) => [index('guest_codes_email_recent_idx').on(t.email, t.createdAt)],
 );
 
-/** The status chat: one private thread per email, about that person's own requests. */
+/**
+ * The status chat. With a request: that request's own thread, per person. Without one: the
+ * person's general thread about all their requests (the public status page).
+ */
 export const statusMessages = pgTable(
   'status_messages',
   {
     id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     email: text().notNull(),
+    requestId: uuid().references(() => requests.id, { onDelete: 'cascade' }),
     role: chatRole().notNull(),
     content: text().notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index('status_messages_email_idx').on(t.email, t.id)],
+  (t) => [
+    index('status_messages_email_idx').on(t.email, t.id),
+    index('status_messages_request_idx').on(t.requestId, t.email, t.id),
+  ],
 );
