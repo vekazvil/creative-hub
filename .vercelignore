@@ -1,0 +1,6 @@
+# Added to the CLI's own list (node_modules, .git, .env.local, …). The CLI does not read
+# .gitignore, so local secrets and tool output are kept out of deployments here.
+.env
+.env.*
+!.env.example
+.playwright-mcp
