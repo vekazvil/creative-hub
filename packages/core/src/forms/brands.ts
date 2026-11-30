@@ -30,6 +30,20 @@ export function findBrand(brands: readonly Brand[], code: string): Brand | undef
   return brands.find((b) => b.code === code);
 }
 
+/** Code of the "several brands" brand: its own project numbers, Drive folder and Monday label. */
+export const MULTI_BRAND_CODE = '00';
+
+/** The picked brand codes. One code (older drafts) or a list. */
+export function brandCodes(value: string | readonly string[] | undefined): string[] {
+  return [...new Set([value ?? []].flat().map((c) => c.trim()))].filter(Boolean);
+}
+
+/** The brand a project goes under: the one picked, or Multi-Brand when there are several. */
+export function projectBrandCode(codes: readonly string[]): string | null {
+  if (codes.length === 0) return null;
+  return codes.length === 1 ? codes[0]! : MULTI_BRAND_CODE;
+}
+
 export interface BrandMatch {
   brand: Brand;
   /** The alias that matched, when it was not the code, short code or name. */

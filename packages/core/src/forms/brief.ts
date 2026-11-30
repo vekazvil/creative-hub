@@ -1,6 +1,6 @@
 import type { RequestMode } from '../enums';
 import { approverLabel, findApprover, type Approver } from './approvers';
-import { brandLabel, findBrand, type Brand } from './brands';
+import { brandCodes, brandLabel, findBrand, type Brand } from './brands';
 import { buildSections, F, isFilled, sectionValue, type FormSection } from './sections';
 import type { FieldDef, FieldValue, RequestFormData, WorkType } from './types';
 import { PM_SKILLS } from './pm-skills';
@@ -40,6 +40,13 @@ export function displayValue(
   approvers: readonly Approver[] = [],
 ): string {
   if (!isFilled(value)) return '';
+  if (field.kind === 'brand')
+    return brandCodes(value)
+      .map((code) => {
+        const b = findBrand(brands, code);
+        return b ? brandLabel(b) : code;
+      })
+      .join(', ');
   if (field.kind === 'people')
     return [value!]
       .flat()
@@ -50,10 +57,6 @@ export function displayValue(
       .join(', ');
   if (Array.isArray(value)) return value.join(', ');
   if (field.kind === 'date') return formatDate(value!);
-  if (field.kind === 'brand') {
-    const b = findBrand(brands, value!);
-    return b ? brandLabel(b) : value!;
-  }
   if (field.kind === 'person') {
     const a = findApprover(approvers, value!);
     return a ? `${approverLabel(a)} (${a.email})` : value!;
@@ -183,6 +186,7 @@ export function buildBrief(
         row(F.approver),
         row(F.owner),
         row(F.responsible),
+        row(F.contact),
         { id: F.requester, label: 'Requester', value: requester },
         { label: 'Subitems', value: subitemsText(type) },
         // Answers to the PM agent's questions, so the team sees them with the brief.

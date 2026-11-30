@@ -59,7 +59,7 @@ export function prefillInstructions(opts: {
     '- Write text answers in the language of the description. Keep them short; a title is a few words.',
     '- choice fields: exactly one of the listed options, spelled exactly. multi fields: a subset of the options.',
     `- date fields: YYYY-MM-DD, only for dates the description gives. Today is ${today} (Texas). Resolve "next Friday" etc. from today. A date without a year is its next occurrence (never a past date).`,
-    '- brand field: the brand code (e.g. "01") from the list below, also when another name for it is used. If the brand is not on the list, leave it out.',
+    '- brand field: one value per brand, the brand code (e.g. "01") from the list below, also when another name for it is used. If the brand is not on the list, leave it out.',
     '- person field: the email of one person from the approvers list below, only when the description names them. Otherwise leave it out.',
     '- Plain punctuation: no em dashes (—).',
     '',

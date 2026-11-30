@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  brandCodes,
   emptyIntakeState,
   findBrand,
   type Brand,
@@ -94,8 +95,10 @@ export function Chat({
 
   const type = state.workType ? getWorkType(state.workType) : undefined;
   const summary = summarizeIntake(state);
-  const brand =
-    typeof state.values.brand === 'string' ? findBrand(brands, state.values.brand) : undefined;
+  const brandNames = brandCodes(state.values.brand)
+    .map((c) => findBrand(brands, c)?.name)
+    .filter(Boolean)
+    .join(', ');
   const started = messages.length > 0;
 
   // Keep the newest message (or the typing dots, or the brief card) in view inside the panel.
@@ -294,7 +297,7 @@ export function Chat({
               <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
                 <Status on={!!type} label={type ? type.name : 'Working out the type'} />
                 <span className="text-muted-foreground/40">/</span>
-                <Status on={!!brand} label={brand ? brand.name : 'Brand not set'} />
+                <Status on={!!brandNames} label={brandNames || 'Brand not set'} />
                 {state.mode === 'update' && (
                   <span className="hidden rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground sm:inline">
                     Update

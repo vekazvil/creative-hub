@@ -2,6 +2,7 @@ import {
   buildBrief,
   buildSections,
   displayValue,
+  brandCodes,
   findBrand,
   formatDate,
   missingRequired,
@@ -111,7 +112,10 @@ export function ReviewView({
     request.firstDraftOn ?? undefined,
     request.finalFilesOn ?? undefined,
   ]);
-  const brand = request.brandCode ? findBrand(brands, request.brandCode) : undefined;
+  const brandNames = brandCodes(data.values.brand)
+    .map((c) => findBrand(brands, c)?.name)
+    .filter(Boolean)
+    .join(', ');
   const unchecked = filled.length;
 
   return (
@@ -185,7 +189,9 @@ export function ReviewView({
             <div className="mt-1 text-[19px] leading-snug font-semibold">
               {request.title ?? 'Untitled request'}
             </div>
-            {brand && <div className="mt-1 text-[15px] text-muted-foreground">{brand.name}</div>}
+            {brandNames && (
+              <div className="mt-1 text-[15px] text-muted-foreground">{brandNames}</div>
+            )}
             <div
               className={`mt-5 flex items-center gap-2 text-[15px] ${missing.length ? 'text-destructive' : 'text-success'}`}
             >
@@ -243,7 +249,10 @@ export function ReviewView({
               )}
               {integrations.drive && <li>A Drive folder is made with the brief and your files.</li>}
               {integrations.slack && (
-                <li>A Slack channel opens for the project, with the brief and links.</li>
+                <li>
+                  A Slack channel opens for the project, with the brief and links, if you tick “Open
+                  a Slack channel” below.
+                </li>
               )}
               <li>You can follow it under My requests.</li>
             </ol>

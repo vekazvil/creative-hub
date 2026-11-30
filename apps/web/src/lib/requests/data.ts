@@ -54,6 +54,9 @@ const valuesSchema = z.record(
   z.union([z.string().max(20_000), z.array(z.string().max(2_000)).max(100)]),
 );
 
+/** Choices made on "Check and send", next to the Send button. */
+export const sendOptionsSchema = z.object({ slackChannel: z.boolean().default(false) });
+
 export const formDataSchema = z.object({
   values: valuesSchema,
   uploads: z
@@ -87,6 +90,7 @@ export const formDataSchema = z.object({
     .optional(),
   form: storedFormSchema.optional(),
   contact: z.object({ name: z.string().max(200), email: z.string().max(320) }).optional(),
+  slackChannel: z.boolean().optional(),
   pm: z
     .object({
       fingerprint: z.string().max(64),

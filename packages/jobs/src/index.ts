@@ -1,4 +1,6 @@
 import {
+  brandCodes,
+  projectBrandCode,
   buildBrief,
   formatDate,
   resolveWorkType,
@@ -45,10 +47,12 @@ const {
   operations,
 } = schema;
 
-/** The brand column, or the answer in the brief for requests sent before the column was filled. */
+/**
+ * The brand column, or the answer in the brief for requests sent before the column was filled.
+ * Several brands go under Multi-Brand.
+ */
 function brandOf(request: { brandCode: string | null }, data: RequestFormData) {
-  const fromBrief = data.values?.brand;
-  return request.brandCode || (typeof fromBrief === 'string' && fromBrief ? fromBrief : null);
+  return request.brandCode || projectBrandCode(brandCodes(data.values?.brand));
 }
 
 const log = (msg: string) => console.log(`[jobs] ${msg}`);
@@ -552,7 +556,9 @@ export function createJobRunner(db: Database) {
           failures.push(`Monday: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
-      if (SLACK_ON) {
+      // Only when the requester ticked it on "Check and send" (requests sent before the choice
+      // existed have no answer and keep getting one).
+      if (SLACK_ON && data.slackChannel !== false) {
         try {
           await createSlackChannelFor(request, data, project, { driveFolderId, mondayItemId });
         } catch (error) {
@@ -615,3 +621,4 @@ export function createJobRunner(db: Database) {
 }
 export { commentSummarizer, refreshTeamStatuses, summarizeTeamComments } from './team-status-sync';
 export { PAST_WORK_STALE_MS, pastWorkSyncedAt, syncPastWork } from './past-work-sync';
+export { SKU_STALE_MS, skusSyncedAt, syncSkus } from './sku-sync';

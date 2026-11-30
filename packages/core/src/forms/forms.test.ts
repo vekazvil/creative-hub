@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { TEST_BRANDS } from '../testing/brands';
 import { fallbackStartRoute } from './pick';
-import { searchBrands, matchBrand, normalizeBrandText } from './brands';
+import {
+  brandCodes,
+  matchBrand,
+  MULTI_BRAND_CODE,
+  normalizeBrandText,
+  projectBrandCode,
+  searchBrands,
+} from './brands';
 import { buildSections, F, missingRequired, requiredCount } from './sections';
 import { fallbackTypeSuggestion, normalizeTypeSuggestion, suggestWorkType } from './suggest';
 import { fieldId, getWorkType, orderedWorkTypes, WORK_TYPES } from './work-types';
@@ -221,5 +228,16 @@ describe('fallbackStartRoute', () => {
     expect(fallbackStartRoute('Show me all request types').destination).toBe('pick_type');
     expect(fallbackStartRoute('I want to pick the form myself').destination).toBe('pick_type');
     expect(fallbackStartRoute('not sure what to pick, help me').destination).toBe('chat');
+  });
+});
+
+describe('several brands', () => {
+  it('reads one code or a list, and puts several brands under Multi-Brand', () => {
+    expect(brandCodes('05')).toEqual(['05']);
+    expect(brandCodes(['01', '18', '01', ' '])).toEqual(['01', '18']);
+    expect(brandCodes(undefined)).toEqual([]);
+    expect(projectBrandCode([])).toBeNull();
+    expect(projectBrandCode(['05'])).toBe('05');
+    expect(projectBrandCode(['01', '18'])).toBe(MULTI_BRAND_CODE);
   });
 });

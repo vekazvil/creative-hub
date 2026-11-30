@@ -119,7 +119,7 @@ export function intakeInstructions(
     '- You may suggest a value with source "ai" only for wording (title, objective) or an obvious default; always give a short note why. The requester confirms it later.',
     '- choice fields: exactly one of the listed options, spelled exactly. multi fields: a subset of the options.',
     `- date fields: YYYY-MM-DD, only for dates the requester gave. Today is ${today} (Texas). Resolve "next Friday" etc. from today. A date without a year is its next occurrence (never a past date).`,
-    '- brand field: the brand code (e.g. "01") when the brand is in the list below, also when the requester used another name for it. If they name a brand that is not in the list, return the name exactly as they said it; it goes to an admin, so ask which listed brand it belongs under.',
+    '- brand field: one value per brand, the brand code (e.g. "01") when the brand is in the list below, also when the requester used another name for it. Several brands are fine. If they name a brand that is not in the list, return the name exactly as they said it; it goes to an admin, so ask which listed brand it belongs under.',
     '- person field (approver): the email of one person from the approvers list below. If the requester names someone who is not on the list, leave it out and say they can pick from the list in the form.',
     '- people fields (owner, responsible): the emails of one or more people from the same list, one per value. Leave out anyone who is not on the list and say they can pick from the list in the form.',
     '- Return only answers that are new or changed in this turn.',
@@ -221,20 +221,27 @@ export function mergeAnswers(
     let note = a.note;
     let values = a.values;
     if (f?.kind === 'brand') {
-      // The model may give a code, a name or another name for the brand; resolve it here.
-      const said = a.values.map((v) => v.trim()).find(Boolean) ?? '';
-      const hit = matchBrand(brands, said);
-      if (!hit) {
-        // A made-up code is just wrong; only a real name goes to an admin.
-        if (said && !/^\d+\b/.test(said)) unknownBrands.push(said);
+      // The model may give codes, names or other names for the brands; resolve each here.
+      const said = a.values
+        .flatMap((v) => v.split(/[,;\n]/))
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const hits = said.map((s) => ({ said: s, hit: matchBrand(brands, s) }));
+      // A made-up code is just wrong; only a real name goes to an admin.
+      for (const h of hits) if (!h.hit && !/^\d+\b/.test(h.said)) unknownBrands.push(h.said);
+      const found = hits.flatMap((h) => h.hit ?? []);
+      if (!found.length) {
         // The requester named another brand: the old one no longer holds.
         delete target.values[f.id];
         delete target.meta[f.id];
         rejected.push(a.fieldId);
         continue;
       }
-      if (hit.via) note ??= `“${hit.via}” is ${brandLabel(hit.brand)}`;
-      values = [hit.brand.code];
+      const via = found.filter((h) => h.via).map((h) => `“${h.via}” is ${brandLabel(h.brand)}`);
+      if (via.length) note ??= via.join('; ');
+      target.values[f.id] = [...new Set(found.map((h) => h.brand.code))];
+      target.meta[f.id] = { source: a.source, ...(note && { note }) };
+      continue;
     }
     if (f?.kind === 'person') {
       // Only someone on the approvers list; the model may give the email or the name.

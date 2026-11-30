@@ -12,6 +12,7 @@ export type FieldKind =
   | 'brand' // searchable brand list
   | 'person' // pick from the approvers list; stores the email
   | 'people' // several from the approvers list; stores their emails
+  | 'products' // Brandfolder products by brand and SKU, plus free text; one per line
   | 'auto'; // filled by the system, read-only
 
 export interface FieldDef {
@@ -55,7 +56,7 @@ export interface WorkType {
 /** Compact authoring format used in `work-types.data.ts`. */
 export interface RawField {
   label: string;
-  kind: Exclude<FieldKind, 'brand' | 'person' | 'people' | 'auto'>;
+  kind: Exclude<FieldKind, 'brand' | 'person' | 'people' | 'products' | 'auto'>;
   req?: boolean;
   opts?: string[];
   ph?: string;
@@ -100,6 +101,8 @@ export interface RequestFormData {
   assist?: ReviewAssist;
   /** The project manager agent's open questions and the requester's answers. */
   pm?: PmReview;
+  /** Ticked on "Check and send": open a Slack channel for the project. Off unless ticked. */
+  slackChannel?: boolean;
 }
 
 export type FieldSource = 'chat' | 'notes' | 'ai';

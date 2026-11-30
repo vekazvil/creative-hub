@@ -2,9 +2,11 @@
 
 import {
   approverLabel,
+  brandCodes,
   brandLabel,
   findApprover,
   findBrand,
+  projectBrandCode,
   searchApprovers,
   searchBrands,
   type Approver,
@@ -18,6 +20,8 @@ import { motion } from 'motion/react';
 import { createContext, use, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { cn } from '@/lib/utils';
+
+import { ProductsPicker } from './products-picker';
 
 const inputBase =
   'w-full rounded-xl border border-input bg-background px-4 text-[16px] transition-[border-color,box-shadow] duration-200 ease-(--ease-apple) outline-none placeholder:text-muted-foreground/70 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/15';
@@ -55,6 +59,8 @@ export function FieldControl(props: ControlProps) {
       return <ApproverPicker {...props} />;
     case 'people':
       return <PeoplePicker {...props} />;
+    case 'products':
+      return <ProductsPicker {...props} />;
     case 'file':
       return <FilePicker {...props} />;
     case 'auto':
@@ -172,18 +178,21 @@ function Multi({ id, field, value, onChange }: ControlProps) {
   );
 }
 
-/** Searchable brand list (combobox). Stores the brand code. */
+/**
+ * Searchable brand list (combobox), several brands allowed. Stores the brand codes; an older
+ * answer with one code still shows.
+ */
 function BrandPicker({ id, field, value, onChange, invalid }: ControlProps) {
   const listId = useId();
   const brands = use(BrandsContext);
-  const code = typeof value === 'string' ? value : '';
-  const selected = findBrand(brands, code);
+  const codes = useMemo(() => brandCodes(value), [value]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const wrap = useRef<HTMLDivElement>(null);
 
   const options = useMemo(() => searchBrands(brands, query), [brands, query]);
+  const multi = codes.length > 1 ? findBrand(brands, projectBrandCode(codes)!) : undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -194,57 +203,92 @@ function BrandPicker({ id, field, value, onChange, invalid }: ControlProps) {
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
 
-  const pick = (c: string) => {
-    onChange(c);
+  // The list stays open so several brands can be picked in a row.
+  const toggle = (c: string) => {
+    onChange(codes.includes(c) ? codes.filter((x) => x !== c) : [...codes, c]);
     setQuery('');
-    setOpen(false);
   };
 
   return (
     <div ref={wrap} className="relative">
-      <input
-        id={id}
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={
-          open && options[active] ? `${listId}-${options[active].brand.code}` : undefined
-        }
-        aria-invalid={invalid || undefined}
-        value={open ? query : selected ? brandLabel(selected) : ''}
-        placeholder={field.placeholder}
-        onFocus={() => {
-          setOpen(true);
-          setActive(0);
-        }}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setOpen(true);
-          setActive(0);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setOpen(true);
-            setActive((a) => Math.min(a + 1, options.length - 1));
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setActive((a) => Math.max(a - 1, 0));
-          } else if (e.key === 'Enter' && open && options[active]) {
-            e.preventDefault();
-            pick(options[active].brand.code);
-          } else if (e.key === 'Escape') {
-            setOpen(false);
+      <div className="relative">
+        <input
+          id={id}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            open && options[active] ? `${listId}-${options[active].brand.code}` : undefined
           }
-        }}
-        className={cn(inputBase, 'h-12 pr-10')}
-      />
-      <ChevronsUpDown className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          aria-invalid={invalid || undefined}
+          value={query}
+          placeholder={codes.length ? 'Add another brand' : field.placeholder}
+          onFocus={() => {
+            setOpen(true);
+            setActive(0);
+          }}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpen(true);
+            setActive(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setOpen(true);
+              setActive((a) => Math.min(a + 1, options.length - 1));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setActive((a) => Math.max(a - 1, 0));
+            } else if (e.key === 'Enter' && open && options[active]) {
+              e.preventDefault();
+              toggle(options[active].brand.code);
+            } else if (e.key === 'Backspace' && !query && codes.length) {
+              toggle(codes.at(-1)!);
+            } else if (e.key === 'Escape') {
+              setOpen(false);
+            }
+          }}
+          className={cn(inputBase, 'h-12 pr-10')}
+        />
+        <ChevronsUpDown className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      </div>
+      {codes.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {codes.map((c) => {
+            const b = findBrand(brands, c);
+            const label = b ? brandLabel(b) : c;
+            return (
+              <li
+                key={c}
+                className="flex min-w-0 items-center gap-1 rounded-full bg-muted py-1 pr-1 pl-3 text-[14px]"
+              >
+                <span className="truncate">{label}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${b?.name ?? c}`}
+                  onClick={() => toggle(c)}
+                  className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {multi && (
+        <p className="mt-2 text-[13px] text-muted-foreground">
+          Several brands: the project goes under {multi.code} · Multi-Brand, with its own number and
+          Drive folder.
+        </p>
+      )}
       {open && (
         <motion.ul
           id={listId}
           role="listbox"
+          aria-multiselectable="true"
           initial={{ opacity: 0, y: -4, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.15 }}
@@ -255,31 +299,34 @@ function BrandPicker({ id, field, value, onChange, invalid }: ControlProps) {
               No brand matches. An admin can add it.
             </li>
           )}
-          {options.map(({ brand: b, via }, i) => (
-            <li
-              key={b.code}
-              id={`${listId}-${b.code}`}
-              role="option"
-              aria-selected={b.code === code}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(b.code)}
-              onMouseEnter={() => setActive(i)}
-              className={cn(
-                'flex cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 text-[15px]',
-                i === active && 'bg-muted',
-              )}
-            >
-              <span>
-                <span className="mr-2 text-muted-foreground tabular-nums">{b.code}</span>
-                {b.name}
-                {b.short && <span className="ml-2 text-xs text-muted-foreground">{b.short}</span>}
-                {via && (
-                  <span className="ml-2 text-[13px] text-muted-foreground">· also “{via}”</span>
+          {options.map(({ brand: b, via }, i) => {
+            const on = codes.includes(b.code);
+            return (
+              <li
+                key={b.code}
+                id={`${listId}-${b.code}`}
+                role="option"
+                aria-selected={on}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => toggle(b.code)}
+                onMouseEnter={() => setActive(i)}
+                className={cn(
+                  'flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-[15px]',
+                  i === active && 'bg-muted',
                 )}
-              </span>
-              {b.code === code && <Check className="size-4 text-primary" />}
-            </li>
-          ))}
+              >
+                <span>
+                  <span className="mr-2 text-muted-foreground tabular-nums">{b.code}</span>
+                  {b.name}
+                  {b.short && <span className="ml-2 text-xs text-muted-foreground">{b.short}</span>}
+                  {via && (
+                    <span className="ml-2 text-[13px] text-muted-foreground">· also “{via}”</span>
+                  )}
+                </span>
+                {on && <Check className="size-4 shrink-0 text-primary" />}
+              </li>
+            );
+          })}
         </motion.ul>
       )}
     </div>

@@ -40,7 +40,14 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
       stepIndex={2}
       editHref={`/requests/${id}`}
       sendBar={(missing, urgent, unchecked, pmOpen) => (
-        <SendBar id={id} missing={missing} urgent={urgent} unchecked={unchecked} pmOpen={pmOpen} />
+        <SendBar
+          id={id}
+          missing={missing}
+          urgent={urgent}
+          unchecked={unchecked}
+          pmOpen={pmOpen}
+          slack={integrationsOn().slack}
+        />
       )}
       pm={getPmReview(own, user.email, user.name)}
       answerPm={answerPmQuestionsAction.bind(null, id)}

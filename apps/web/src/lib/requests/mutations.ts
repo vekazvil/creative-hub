@@ -1,6 +1,8 @@
 import 'server-only';
 
 import {
+  brandCodes,
+  projectBrandCode,
   buildSections,
   CUSTOM_TYPE_ID,
   customWorkType,
@@ -96,7 +98,7 @@ function listColumns(data: RequestFormData) {
   const v = data.values;
   return {
     title: textOrNull(v[F.title]),
-    brandCode: textOrNull(v[F.brand]),
+    brandCode: projectBrandCode(brandCodes(v[F.brand])),
     priority: PRIORITY[String(v[F.priority])] ?? 'normal',
     firstDraftOn: isoOrNull(v[F.firstDraft]),
     finalFilesOn: isoOrNull(v[F.finalFiles]),
@@ -137,9 +139,11 @@ export async function submitDraft(
   },
   actorEmail: string,
   /** For a public link: the person who gave their email becomes requester and sender. */
-  opts: { requesterEmail?: string } = {},
+  opts: { requesterEmail?: string; slackChannel?: boolean } = {},
 ) {
-  const { request, type, mode, data } = r;
+  const { request, type, mode } = r;
+  // The send-time choices are kept with the brief, where the creation job reads them.
+  const data: RequestFormData = { ...r.data, slackChannel: opts.slackChannel === true };
   const missing = missingRequired(buildSections(type, mode, data), data);
   const unchecked = uncheckedAnswers(data);
   const pmOpen = blockingPmQuestions(data);
@@ -172,10 +176,10 @@ export async function submitDraft(
         status: nextStatus,
         currentBriefVersion: 1,
         submittedAt: new Date(),
+        draft: data as unknown as Record<string, unknown>,
         ...(opts.requesterEmail && {
           requesterEmail: opts.requesterEmail,
           submittedByEmail: opts.requesterEmail,
-          draft: data as unknown as Record<string, unknown>,
         }),
       })
       .where(eq(requests.id, request.id));

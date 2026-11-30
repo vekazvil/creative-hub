@@ -5,6 +5,7 @@ import { RequestForm } from '@/components/request/request-form';
 import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
 import { freshPastWork, getTimingFor } from '@/lib/past-work';
+import { freshSkus, getSkuProducts } from '@/lib/skus';
 import { getOwnRequest } from '@/lib/requests/data';
 import { requireSession } from '@/lib/session';
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: 'Request' };
 export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // The board copy behind suggested dates and past work; refreshed in the background.
-  await freshPastWork();
+  await Promise.all([freshPastWork(), freshSkus()]);
   const { user } = await requireSession();
   const { request, type, mode, data } = await getOwnRequest(id, user.email);
 
@@ -30,6 +31,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         requester={user.name}
         brands={await getBrands()}
         approvers={await getApprovers()}
+        skus={await getSkuProducts()}
       />
     );
   }

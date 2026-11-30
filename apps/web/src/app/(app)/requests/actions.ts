@@ -24,7 +24,7 @@ import { z } from 'zod';
 import { getAiClient, logAiCall } from '@/lib/ai';
 import { getDb } from '@/lib/db';
 import { findPastWork, likelyBrandCode } from '@/lib/past-work';
-import { formDataSchema, getOwnRequest } from '@/lib/requests/data';
+import { formDataSchema, getOwnRequest, sendOptionsSchema } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
 import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
 import { askStatus } from '@/lib/requests/status';
@@ -201,11 +201,12 @@ export async function acceptSuggestedWording(id: string, fieldIds: string[]) {
   revalidatePath(`/requests/${id}/review`);
 }
 
-export async function submitRequest(id: string) {
+export async function submitRequest(id: string, options?: unknown) {
   const { user } = await requireSession();
   const own = await getOwnRequest(id, user.email);
   if (own.request.status !== 'draft') redirect(`/requests/${id}`);
-  const res = await submitDraft(own, user.email);
+  const { slackChannel } = sendOptionsSchema.parse(options ?? {});
+  const res = await submitDraft(own, user.email, { slackChannel });
   if (!res.ok) return res;
   revalidatePath('/requests');
   redirect(`/requests/${id}`);

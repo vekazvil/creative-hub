@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
 import { freshPastWork, getTimingFor } from '@/lib/past-work';
+import { freshSkus, getSkuProducts } from '@/lib/skus';
 import { getActiveLink } from '@/lib/public-links';
 import { env } from '@/lib/env';
 import { getPublicRequest, getRequestPlaces, PUBLIC_SENDER_NAME } from '@/lib/requests/data';
@@ -26,7 +27,7 @@ export default async function PublicRequestPage({
 }) {
   const { token, id } = await params;
   // The board copy behind suggested dates and past work; refreshed in the background.
-  await freshPastWork();
+  await Promise.all([freshPastWork(), freshSkus()]);
   const link = await getActiveLink(token);
   const base = `/l/${token}`;
   const { request, type, mode, data } = await getPublicRequest(link.id, id);
@@ -45,6 +46,7 @@ export default async function PublicRequestPage({
         requesterHint="Sent through a shared link. The person who shared it gets your request."
         brands={await getBrands()}
         approvers={await getApprovers()}
+        skus={await getSkuProducts()}
         save={savePublicDraft.bind(null, token, id)}
         steps={PUBLIC_STEPS(base, { path, id })}
         stepIndex={2}
@@ -84,7 +86,12 @@ export default async function PublicRequestPage({
             </div>
           ))}
         </dl>
-        <RequestPlaces places={places} waiting={waiting} integrations={integrationsOn()} />
+        <RequestPlaces
+          places={places}
+          waiting={waiting}
+          integrations={integrationsOn()}
+          slackWanted={data.slackChannel !== false}
+        />
         <p className="mt-6 text-sm text-muted-foreground">
           Follow it any time: sign in with your email and a code, and ask where it is.
         </p>

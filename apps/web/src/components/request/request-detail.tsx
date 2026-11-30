@@ -100,6 +100,7 @@ export async function RequestDetail({
     { label: 'Approver', value: answer(F.approver), people: peopleOf(F.approver) },
     { label: 'Owner', value: answer(F.owner), people: peopleOf(F.owner) },
     { label: 'Responsible', value: answer(F.responsible), people: peopleOf(F.responsible) },
+    { label: 'Point of contact', value: answer(F.contact), people: peopleOf(F.contact) },
     { label: 'Sent', value: request.submittedAt && formatDate(day(request.submittedAt)) },
     {
       label: 'Time tracked',
@@ -254,6 +255,7 @@ export async function RequestDetail({
                 places={places}
                 waiting={waiting}
                 integrations={integrationsOn()}
+                slackWanted={data.slackChannel !== false}
                 layout="tiles"
               />
             </div>

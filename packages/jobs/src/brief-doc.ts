@@ -48,7 +48,10 @@ export function briefDocHtml(opts: {
     });
   const answer = (id: string) => `<p>${text(pick(id)[0]?.value ?? '')}</p>`;
 
-  const summary = [...section('A'), ...pick(F.requester, F.approver, F.owner, F.responsible)];
+  const summary = [
+    ...section('A'),
+    ...pick(F.requester, F.approver, F.owner, F.responsible, F.contact),
+  ];
   const references = pick(F.links, F.files, F.budget, F.freedom);
   const parts = [
     `<h1>📑 PROJECT: ${esc(project.number)} — ${esc(project.name)}</h1>`,

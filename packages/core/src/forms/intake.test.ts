@@ -97,14 +97,20 @@ describe('brands in the chat', () => {
 
   it('resolves a code, a name without accents or a short code', () => {
     for (const said of ['01', 'La Costena', 'lc', 'LA COSTEÑA']) {
-      expect(brandTurn(said).state.values.brand).toBe('01');
+      expect(brandTurn(said).state.values.brand).toEqual(['01']);
     }
   });
 
   it('resolves another name and says which brand it is', () => {
     const { state } = brandTurn('Choco Milk');
-    expect(state.values.brand).toBe('18');
+    expect(state.values.brand).toEqual(['18']);
     expect(state.meta.brand?.note).toBe('“Choco Milk” is 18 CT · Chocomilk');
+  });
+
+  it('keeps several brands and sends only the unknown names to an admin', () => {
+    const { state, unknownBrands } = brandTurn('La Costena, Choco Milk, Clemente Jacques');
+    expect(state.values.brand).toEqual(['01', '18']);
+    expect(unknownBrands).toEqual(['Clemente Jacques']);
   });
 
   it('clears the brand when an unknown one is named, and reports the name for an admin', () => {

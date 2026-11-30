@@ -33,6 +33,7 @@ export const F = {
   approver: 'approver',
   owner: 'owner',
   responsible: 'responsible',
+  contact: 'point_of_contact',
   priority: 'priority',
   freedom: 'creative_freedom',
   budget: 'budget',
@@ -58,9 +59,21 @@ function basics(type: WorkType): FieldDef[] {
       kind: 'brand',
       required: true,
       placeholder: 'Search brands, e.g. La Costeña',
-      hint: 'A new name goes under a related brand until an admin confirms it.',
+      hint: 'Pick one or more. A new name goes under a related brand until an admin confirms it.',
       half: true,
     },
+    ...(type.products
+      ? [
+          {
+            id: F.products,
+            label: 'Products and SKUs',
+            kind: 'products',
+            required: true,
+            placeholder: 'Search by SKU or product name',
+            hint: 'From Brandfolder, for the brands picked above. Not there yet? Type it and add it as a new product.',
+          } satisfies FieldDef,
+        ]
+      : []),
     {
       id: F.language,
       label: 'Language',
@@ -69,18 +82,6 @@ function basics(type: WorkType): FieldDef[] {
       options: ['English', 'Spanish', 'Bilingual'],
       half: true,
     },
-    ...(type.products
-      ? [
-          {
-            id: F.products,
-            label: 'Products and SKUs',
-            kind: 'textarea',
-            required: true,
-            placeholder: 'One per line, with the UPC where it matters',
-            hint: 'Product data is never filled in by AI.',
-          } satisfies FieldDef,
-        ]
-      : []),
     {
       id: F.objective,
       label: 'Objective',
@@ -173,6 +174,15 @@ function dateFields(type: WorkType): FieldDef[] {
       required: true,
       placeholder: 'Search people',
       hint: 'Who does the work. One or more people.',
+      half: true,
+    },
+    {
+      id: F.contact,
+      label: 'Point of contact',
+      kind: 'person',
+      required: true,
+      placeholder: 'Search people',
+      hint: 'Who the creative team asks when specs or files are missing.',
       half: true,
     },
     {

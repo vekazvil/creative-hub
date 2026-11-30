@@ -5,3 +5,4 @@ export * from './ai';
 export * from './google-drive';
 export * from './monday';
 export * from './slack';
+export * from './brandfolder';

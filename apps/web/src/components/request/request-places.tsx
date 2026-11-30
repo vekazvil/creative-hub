@@ -17,6 +17,7 @@ export function RequestPlaces({
   places,
   waiting,
   integrations,
+  slackWanted = true,
   layout = 'list',
 }: {
   places: RequestPlacesData;
@@ -26,6 +27,8 @@ export function RequestPlaces({
   waiting: boolean;
   /** Which integrations are connected at all. */
   integrations: { monday: boolean; drive: boolean; slack: boolean };
+  /** False when the requester did not ask for a Slack channel when sending. */
+  slackWanted?: boolean;
 }) {
   const status = (on: boolean, exists?: boolean) =>
     !on
@@ -55,7 +58,7 @@ export function RequestPlaces({
       icon: Hash,
       hint: 'Where the team talks about it.',
       href: places.slackUrl,
-      status: status(integrations.slack),
+      status: integrations.slack && !slackWanted ? 'Not asked for' : status(integrations.slack),
     },
   ];
   if (layout === 'tiles')

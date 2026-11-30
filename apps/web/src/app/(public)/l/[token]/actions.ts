@@ -18,7 +18,12 @@ import { getAiClient, logAiCall } from '@/lib/ai';
 import { checkCode, requestSendCode, signInGuest } from '@/lib/guest';
 import { teamBrandCode } from '@/lib/past-work';
 import { getActiveLink } from '@/lib/public-links';
-import { formDataSchema, getPublicRequest, PUBLIC_SENDER_EMAIL } from '@/lib/requests/data';
+import {
+  formDataSchema,
+  getPublicRequest,
+  PUBLIC_SENDER_EMAIL,
+  sendOptionsSchema,
+} from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
 import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
 import { revalidatePath } from 'next/cache';
@@ -189,10 +194,12 @@ export async function sendPublicSubmitCode(token: string, id: string, contact: u
 export async function submitPublicRequest(
   token: string,
   id: string,
+  options?: unknown,
   contact?: unknown,
   code?: string,
 ) {
   const link = await getActiveLink(token);
+  const { slackChannel } = sendOptionsSchema.parse(options ?? {});
   const r = await getPublicRequest(link.id, id);
   if (r.request.status !== 'draft') redirect(`/l/${token}/r/${id}`);
   const who = contactSchema.safeParse(contact);
@@ -201,6 +208,7 @@ export async function submitPublicRequest(
     return { ok: false as const, missing: [], badCode: true as const };
   const res = await submitDraft({ ...r, data: { ...r.data, contact: who.data } }, who.data.email, {
     requesterEmail: who.data.email,
+    slackChannel,
   });
   if (!res.ok) return res;
   await signInGuest(who.data.email);
