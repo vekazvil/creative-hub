@@ -46,4 +46,3 @@ CI (GitHub Actions) runs format check, lint, typecheck, test and build on every 
 4. AI never invents: missing fields stay empty and flagged.
 5. Test and production IDs are kept apart in `env_settings`.
 6. Visibility is enforced on the server; AI never receives a project the user can't see.
-
