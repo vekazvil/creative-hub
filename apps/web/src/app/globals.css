@@ -173,3 +173,141 @@
     color: var(--muted-foreground);
   }
 }
+
+/* Feedback widget (floating button → modal). Plain CSS keyframes instead of an
+   animation library — the form loads only when it is opened. */
+@keyframes fb-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes fb-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes fb-launch-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes fb-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes fb-badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes fb-tile-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fb-fade-in {
+  animation: fb-fade-in 160ms ease-out both;
+}
+.fb-panel-in {
+  animation: fb-panel-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fb-launch-in {
+  animation: fb-launch-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fb-badge-pop {
+  animation: fb-badge-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fb-tile-in {
+  animation: fb-tile-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fb-check path {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  animation: fb-check-draw 360ms cubic-bezier(0.65, 0, 0.35, 1) 80ms both;
+}
+/* Upload ring: the dash offset is set inline from the upload progress. */
+.fb-ring circle {
+  transition: stroke-dashoffset 180ms linear;
+}
+
+/* Floating button: the label slides in from under the icon as the pill grows,
+   and the icon gives a small nod. */
+.fb-fab-label {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity 200ms ease-out,
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fb-fab:hover .fb-fab-label,
+.fb-fab:focus-visible .fb-fab-label {
+  opacity: 1;
+  transform: translateX(0);
+  transition-delay: 60ms;
+}
+@keyframes fb-fab-nod {
+  0% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(-12deg) scale(1.08);
+  }
+  60% {
+    transform: rotate(8deg);
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+.fb-fab:hover .fb-fab-icon {
+  animation: fb-fab-nod 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-fade-in,
+  .fb-panel-in,
+  .fb-launch-in,
+  .fb-badge-pop,
+  .fb-tile-in,
+  .fb-check path,
+  .fb-fab:hover .fb-fab-icon {
+    animation: none;
+  }
+  .fb-check path {
+    stroke-dashoffset: 0;
+  }
+  .fb-fab-label {
+    transition: none;
+  }
+  .fb-ring circle {
+    transition: none;
+  }
+}

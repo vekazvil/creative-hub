@@ -1,4 +1,5 @@
 import type { StoredForm } from './generate';
+import type { MerchGroup, MerchSpec } from './merch';
 
 /** Kinds of questions a form can ask. */
 export type FieldKind =
@@ -13,6 +14,7 @@ export type FieldKind =
   | 'person' // pick from the approvers list; stores the email
   | 'people' // several from the approvers list; stores their emails
   | 'products' // Brandfolder products by brand and SKU, plus free text; one per line
+  | 'merch_items' // merch items from the list, each with its colours ("T-shirt|black, white")
   | 'auto'; // filled by the system, read-only
 
 export interface FieldDef {
@@ -26,7 +28,20 @@ export interface FieldDef {
   hint?: string;
   /** Takes half the row on wide screens. */
   half?: boolean;
+  /**
+   * Asked only when another answer of the same form allows it: one of `anyOf` picked, or (for
+   * merch items) an item that needs this kind of size question. A hidden question is not
+   * required and stays out of the brief.
+   */
+  showWhen?: FieldCondition;
+  /** Options that follow another answer: the print methods of the picked merch items. */
+  dynamicOptions?: 'merch_methods';
+  /** `merch_items` only: the options in their groups (Apparel, Bags…), as the form shows them. */
+  itemGroups?: { label: string; items: string[] }[];
 }
+
+export type FieldCondition =
+  { field: string; anyOf: string[] } | { field: string; spec: MerchSpec };
 
 export type WorkTypeGroup = 'top' | 'more' | 'special';
 
@@ -55,6 +70,8 @@ export interface WorkType {
 
 /** Compact authoring format used in `work-types.data.ts`. */
 export interface RawField {
+  /** Only when the label changed after answers were stored: keeps the key they were saved under. */
+  id?: string;
   label: string;
   kind: Exclude<FieldKind, 'brand' | 'person' | 'people' | 'products' | 'auto'>;
   req?: boolean;
@@ -62,6 +79,8 @@ export interface RawField {
   ph?: string;
   hint?: string;
   half?: boolean;
+  showWhen?: FieldCondition;
+  dynamicOptions?: FieldDef['dynamicOptions'];
 }
 
 export type RawWorkType = Omit<WorkType, 'fields'> & { fields: RawField[] };
@@ -95,13 +114,18 @@ export interface RequestFormData {
    * the client may only change which questions are `removed`.
    */
   form?: StoredForm;
+  /**
+   * Merch requests: the team's item list as it was when the form was open (the "Merch items"
+   * page). Written by the server only; the options, the size questions and the brief follow it.
+   */
+  merch?: MerchGroup[];
   /** Who sent it through a public link; their email becomes the request's requester. */
   contact?: { name: string; email: string };
   /** The agent's read of the brief on "Check and send", cached until the answers change. */
   assist?: ReviewAssist;
   /** The project manager agent's open questions and the requester's answers. */
   pm?: PmReview;
-  /** Ticked on "Check and send": open a Slack channel for the project. Off unless ticked. */
+  /** Open a Slack channel for the project. Always true since Dec 2026; older requests chose. */
   slackChannel?: boolean;
 }
 

@@ -120,6 +120,69 @@
       "when": 1796058363785,
       "tag": "0016_sku_products",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796304788839,
+      "tag": "0017_past_work_brief",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796317222747,
+      "tag": "0018_team_status_people",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796320238530,
+      "tag": "0019_slack_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796397253902,
+      "tag": "0020_past_work_facts",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796663817146,
+      "tag": "0021_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796664377584,
+      "tag": "0022_user_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796664442080,
+      "tag": "0023_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796664634950,
+      "tag": "0024_slack_digests",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796664873312,
+      "tag": "0025_work_messages",
+      "breakpoints": true
     }
   ]
 }

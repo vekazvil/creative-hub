@@ -1,16 +1,31 @@
 {
-  "_metadata": { "major_version": 2, "minor_version": 1 },
+  "_metadata": {
+    "major_version": 2,
+    "minor_version": 1
+  },
   "display_information": {
     "name": "Creative Hub",
-    "description": "Opens a Slack channel for each new creative request, with the brief and links.",
+    "description": "Opens a Slack channel for each new creative request, with the brief and links, and tells the requester in Creative Hub when someone wrote there.",
     "background_color": "#0071e3"
   },
   "features": {
-    "bot_user": { "display_name": "Creative Hub", "always_online": false }
+    "bot_user": {
+      "display_name": "Creative Hub",
+      "always_online": false
+    }
   },
   "oauth_config": {
     "scopes": {
-      "bot": ["channels:manage", "groups:write", "chat:write", "users:read", "users:read.email"]
+      "bot": [
+        "channels:manage",
+        "groups:write",
+        "chat:write",
+        "users:read",
+        "users:read.email",
+        "channels:history",
+        "groups:history",
+        "files:write"
+      ]
     }
   },
   "settings": {

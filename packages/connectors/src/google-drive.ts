@@ -150,6 +150,44 @@ export async function uploadDriveFile(input: {
   return (await uploaded.json()) as DriveFile;
 }
 
+/**
+ * Opens a resumable upload the browser can send the bytes to directly (PUT to the returned
+ * address), so a large file never passes through our server. `origin` is the page's origin:
+ * Google allows the upload from there. The final response carries the new file's id.
+ */
+export async function createDriveUploadSession(input: {
+  name: string;
+  mimeType: string;
+  parentId: string;
+  size: number;
+  origin: string;
+}): Promise<string> {
+  const token = await accessToken();
+  const response = await fetch(
+    `${DRIVE_UPLOAD_API}/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,mimeType,parents`,
+    {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json; charset=UTF-8',
+        'x-upload-content-type': input.mimeType,
+        'x-upload-content-length': String(input.size),
+        origin: input.origin,
+      },
+      body: JSON.stringify({ name: input.name, parents: [input.parentId] }),
+    },
+  );
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(
+      `Google Drive upload session failed (${response.status}): ${detail.slice(0, 500)}`,
+    );
+  }
+  const location = response.headers.get('location');
+  if (!location) throw new Error('Google Drive did not return an upload URL');
+  return location;
+}
+
 export async function getDriveFile(fileId: string): Promise<DriveFile> {
   return api<DriveFile>(`/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents`);
 }

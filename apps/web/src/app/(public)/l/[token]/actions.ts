@@ -17,13 +17,15 @@ import { z } from 'zod';
 import { getAiClient, logAiCall } from '@/lib/ai';
 import { checkCode, requestSendCode, signInGuest } from '@/lib/guest';
 import { teamBrandCode } from '@/lib/past-work';
-import { getActiveLink } from '@/lib/public-links';
 import {
-  formDataSchema,
-  getPublicRequest,
-  PUBLIC_SENDER_EMAIL,
-  sendOptionsSchema,
-} from '@/lib/requests/data';
+  formAssistSchema,
+  publicAssistOwner,
+  runFormAssist,
+  type FormAssistInput,
+  type FormAssistResult,
+} from '@/lib/form-assist';
+import { getActiveLink } from '@/lib/public-links';
+import { formDataSchema, getPublicRequest, PUBLIC_SENDER_EMAIL } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
 import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
 import { revalidatePath } from 'next/cache';
@@ -143,6 +145,7 @@ export async function savePublicDraft(token: string, id: string, data: RequestFo
       withRemovedFields(stored.form, parsed.form ? parsed.form.removed : stored.form.removed),
     assist: stored.assist,
     pm: stored.pm,
+    merch: stored.merch,
   });
   return { ok: true as const, savedAt: new Date().toISOString() };
 }
@@ -194,12 +197,10 @@ export async function sendPublicSubmitCode(token: string, id: string, contact: u
 export async function submitPublicRequest(
   token: string,
   id: string,
-  options?: unknown,
   contact?: unknown,
   code?: string,
 ) {
   const link = await getActiveLink(token);
-  const { slackChannel } = sendOptionsSchema.parse(options ?? {});
   const r = await getPublicRequest(link.id, id);
   if (r.request.status !== 'draft') redirect(`/l/${token}/r/${id}`);
   const who = contactSchema.safeParse(contact);
@@ -208,7 +209,6 @@ export async function submitPublicRequest(
     return { ok: false as const, missing: [], badCode: true as const };
   const res = await submitDraft({ ...r, data: { ...r.data, contact: who.data } }, who.data.email, {
     requesterEmail: who.data.email,
-    slackChannel,
   });
   if (!res.ok) return res;
   await signInGuest(who.data.email);
@@ -220,4 +220,29 @@ export async function suggestPublicBrand(token: string, typeId: string) {
   await getActiveLink(token);
   const id = z.string().max(40).parse(typeId);
   return teamBrandCode(id);
+}
+
+/**
+ * The assistant on top of a public link's form. There is no account: the conversation belongs
+ * to the draft (its id is unguessable and the link must be on).
+ */
+export async function assistPublicForm(
+  token: string,
+  id: string,
+  text: string,
+  form: Omit<FormAssistInput, 'text'>,
+): Promise<FormAssistResult> {
+  const link = await getActiveLink(token);
+  const { request, type, mode, data } = await getPublicRequest(link.id, id);
+  if (request.status !== 'draft') return { ok: false, error: 'This request was already sent.' };
+  const parsed = formAssistSchema.safeParse({ ...form, text });
+  if (!parsed.success) return { ok: false, error: 'Write a message first.' };
+  return runFormAssist({
+    requestId: id,
+    ownerEmail: publicAssistOwner(id),
+    user: { email: PUBLIC_SENDER_EMAIL, name: data.contact?.name ?? 'there' },
+    type,
+    mode,
+    input: parsed.data,
+  });
 }

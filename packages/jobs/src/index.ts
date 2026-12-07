@@ -2,10 +2,15 @@ import {
   brandCodes,
   projectBrandCode,
   buildBrief,
+  F,
   formatDate,
+  involvedPerson,
   resolveWorkType,
+  pickFor,
+  SLACK_CLOSINGS,
   slackChannelName,
-  slackKickoffText,
+  slackKickoffMessage,
+  type SlackKickoff,
   subitemsText,
   type RequestFormData,
   type RequestMode,
@@ -17,7 +22,9 @@ import {
   findSlackUserIds,
   inviteToSlackChannel,
   postSlackMessage,
+  SlackError,
   slackWorkspaceUrl,
+  uploadSlackFile,
   createMondayItem,
   createMondaySubitem,
   ensureDriveFolder,
@@ -45,7 +52,15 @@ const {
   projects,
   events,
   operations,
+  users,
 } = schema;
+
+/** Errors that mean the bot may not upload files (scope not granted yet), not a broken step. */
+const SLACK_CANNOT_UPLOAD = [
+  'missing_scope',
+  'not_allowed_token_type',
+  'method_not_supported_for_channel_type',
+];
 
 /**
  * The brand column, or the answer in the brief for requests sent before the column was filled.
@@ -76,6 +91,16 @@ function config() {
       .split(',')
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean),
+    /** Mentioned in the kickoff message: the people who pick new work up. */
+    slackMentions: (process.env.SLACK_KICKOFF_MENTIONS ?? '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+    /** GIFs for the kickoff message, one picked per request; empty means none. */
+    slackGifs: (process.env.SLACK_KICKOFF_GIFS ?? '')
+      .split(',')
+      .map((u) => u.trim())
+      .filter((u) => /^https:\/\//.test(u)),
     mondayAccountUrl: (process.env.MONDAY_ACCOUNT_URL ?? '').replace(/\/$/, ''),
     appUrl: (process.env.APP_URL || process.env.BETTER_AUTH_URL || '').replace(/\/$/, ''),
   };
@@ -220,12 +245,8 @@ export function createJobRunner(db: Database) {
     return result;
   }
 
-  async function createProjectDrive(
-    request: typeof requests.$inferSelect,
-    briefData: RequestFormData,
-  ) {
-    const { rootFolderId: ROOT_FOLDER_ID } = config();
-    if (!ROOT_FOLDER_ID) throw new Error('GOOGLE_DRIVE_ROOT_FOLDER_ID is not configured');
+  /** The brief as sections (for the PDF, the Google Doc and Slack), with its type and brand. */
+  async function briefOf(request: typeof requests.$inferSelect, briefData: RequestFormData) {
     const type = resolveWorkType(request.workType, briefData);
     if (!type) throw new Error('Unknown work type on request');
     const [brand] = await db
@@ -233,8 +254,7 @@ export function createJobRunner(db: Database) {
       .from(brands)
       .where(eq(brands.code, brandOf(request, briefData)!))
       .limit(1);
-    if (!brand?.driveFolderId)
-      throw new Error(`Brand ${request.brandCode} has no Google Drive folder ID`);
+    if (!brand) throw new Error(`Unknown brand ${request.brandCode}`);
     const aliases = await db
       .select()
       .from(brandAliases)
@@ -263,15 +283,34 @@ export function createJobRunner(db: Database) {
       brandList,
       people,
     );
+    return { type, brand, brief, people };
+  }
+
+  function briefPdf(
+    project: typeof projects.$inferSelect,
+    brief: { title: string; rows: { label: string; value: string }[] }[],
+  ) {
+    return makePdf(
+      `${project.number} — ${project.name}`,
+      brief.map((s) => ({ title: s.title, rows: s.rows })),
+    );
+  }
+
+  async function createProjectDrive(
+    request: typeof requests.$inferSelect,
+    briefData: RequestFormData,
+  ) {
+    const { rootFolderId: ROOT_FOLDER_ID } = config();
+    if (!ROOT_FOLDER_ID) throw new Error('GOOGLE_DRIVE_ROOT_FOLDER_ID is not configured');
+    const { type, brand, brief } = await briefOf(request, briefData);
+    if (!brand.driveFolderId)
+      throw new Error(`Brand ${request.brandCode} has no Google Drive folder ID`);
     const project = await reserveProject(request, briefData);
     const projectFolder = await ensureDriveFolder(project.number, brand.driveFolderId);
     const assetsFolder = await ensureDriveFolder('Briefing and Assets', projectFolder.id);
     const briefName = `${project.number} - Brief.pdf`;
     if (!(await findDriveChild(projectFolder.id, briefName))) {
-      const bytes = makePdf(
-        `${project.number} — ${project.name}`,
-        brief.map((s) => ({ title: s.title, rows: s.rows })),
-      );
+      const bytes = briefPdf(project, brief);
       await uploadDriveFile({
         name: briefName,
         mimeType: 'application/pdf',
@@ -315,9 +354,17 @@ export function createJobRunner(db: Database) {
     return { project, projectFolder, assetsFolder };
   }
 
+  /** The id of the brief's Google Doc in the project folder, when Drive made one. */
+  async function briefDocIn(projectFolderId: string, project: typeof projects.$inferSelect) {
+    const assets = await findDriveChild(projectFolderId, 'Briefing and Assets');
+    if (!assets) return undefined;
+    return (await findDriveChild(assets.id, `${project.number} - Brief`))?.id;
+  }
+
   /**
-   * The project's Slack channel, in three recorded steps so a retry never makes a second
-   * channel: create it, invite the default people, post the brief and links. Never deletes.
+   * The project's Slack channel, in recorded steps so a retry never makes a second channel or
+   * message: create it, invite the people, post the kickoff message, add the brief PDF.
+   * Never deletes.
    */
   async function createSlackChannelFor(
     request: typeof requests.$inferSelect,
@@ -341,40 +388,104 @@ export function createJobRunner(db: Database) {
       return { externalId: channel.id, response: { url, name: channel.name } };
     });
     await runStep(request.id, 'slack.invite', async () => {
-      const ids = await findSlackUserIds(c.slackMembers);
+      // The default people, and whoever asked: they are sent to this channel from their card
+      // ("Florence wrote on Slack"), so they must be able to open it.
+      const emails = [
+        ...c.slackMembers,
+        request.requesterEmail,
+        data.contact?.email,
+        involvedPerson(data.values[F.contact])?.email,
+      ]
+        .filter((e): e is string => !!e && e.includes('@'))
+        .map((e) => e.trim().toLowerCase());
+      const ids = await findSlackUserIds([...new Set(emails)]);
       await inviteToSlackChannel(channelId, [...ids.values()]);
       return { externalId: channelId, response: { invited: [...ids.keys()] } };
     });
     await runStep(request.id, 'slack.post', async () => {
-      const list: { label: string; url: string }[] = [];
+      const { people } = await briefOf(request, data);
+      const list: SlackKickoff['links'] = [];
       if (links.mondayItemId && c.mondayAccountUrl && c.mondayBoardId)
         list.push({
-          label: 'Monday item',
+          emoji: 'clipboard',
+          label: 'Monday',
+          text: 'Open the item',
           url: `${c.mondayAccountUrl}/boards/${c.mondayBoardId}/pulses/${links.mondayItemId}`,
         });
       if (links.driveFolderId)
         list.push({
-          label: 'Drive folder',
+          emoji: 'open_file_folder',
+          label: 'Drive',
+          text: 'Project folder',
           url: `https://drive.google.com/drive/folders/${links.driveFolderId}`,
         });
+      const doc = links.driveFolderId ? await briefDocIn(links.driveFolderId, project) : undefined;
+      if (doc)
+        list.push({
+          emoji: 'memo',
+          label: 'Brief',
+          text: 'Google Doc',
+          url: `https://docs.google.com/document/d/${doc}/edit`,
+        });
       if (c.appUrl)
-        list.push({ label: 'Brief in Creative Hub', url: `${c.appUrl}/requests/${request.id}` });
+        list.push({
+          emoji: 'link',
+          label: 'Creative Hub',
+          text: 'Request and conversation',
+          url: `${c.appUrl}/requests/${request.id}`,
+        });
       const date = (v: string | null) => (v ? formatDate(v) : null);
-      const ts = await postSlackMessage(
-        channelId,
-        slackKickoffText({
-          projectNumber: project.number,
-          title: project.name,
-          typeName: type?.name ?? request.workType,
-          brand: brand?.name ?? null,
-          requester: data.contact?.name ?? request.requesterEmail,
-          firstDraft: date(request.firstDraftOn),
-          finalFiles: date(request.finalFilesOn),
-          summary: data.assist?.summary ?? null,
-          links: list,
-        }),
-      );
+      const [requesterUser] = await db
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.email, request.requesterEmail))
+        .limit(1);
+      const involved = involvedPerson(data.values[F.contact], people);
+      const mention = c.slackMentions.length
+        ? [...(await findSlackUserIds(c.slackMentions)).values()]
+        : [];
+      const message = slackKickoffMessage({
+        projectLine: `${project.number} – ${brand?.short ?? brand?.name ?? project.brandCode} – ${project.name}`,
+        typeName: type?.name ?? request.workType,
+        brand: brand?.name ?? null,
+        priority: text(data.values[F.priority]) || null,
+        requester: {
+          name: data.contact?.name ?? requesterUser?.name ?? null,
+          email: data.contact?.email ?? request.requesterEmail,
+        },
+        involved,
+        firstDraft: date(request.firstDraftOn),
+        finalFiles: date(request.finalFilesOn),
+        objective: text(data.values[F.objective]) || null,
+        keyMessage: text(data.values[F.message]) || null,
+        summary: data.assist?.summary ?? null,
+        links: list,
+        mention,
+        gifUrl: c.slackGifs.length ? pickFor(request.id, c.slackGifs) : null,
+        closing: pickFor(request.id, SLACK_CLOSINGS) ?? null,
+      });
+      const ts = await postSlackMessage(channelId, message.text, message.blocks);
       return { externalId: ts };
+    });
+    // The brief as a PDF right under the message (in the channel, not in a thread), so it can be
+    // read without opening anything. Without the `files:write` scope this step fails on its own
+    // and the project is still complete.
+    await runStep(request.id, 'slack.brief_pdf', async () => {
+      const { brief } = await briefOf(request, data);
+      const fileId = await uploadSlackFile({
+        channelId,
+        filename: `${project.number} - Brief.pdf`,
+        title: `${project.number} – Brief`,
+        bytes: briefPdf(project, brief),
+        comment: 'The brief as a PDF',
+      });
+      return { externalId: fileId };
+    }).catch((error) => {
+      if (error instanceof SlackError && SLACK_CANNOT_UPLOAD.includes(error.code)) {
+        log(`brief PDF not posted to Slack for ${project.number}: ${error.code}`);
+        return '';
+      }
+      throw error;
     });
     return channelId;
   }
@@ -620,5 +731,12 @@ export function createJobRunner(db: Database) {
   return { processJob, processDueJobs };
 }
 export { commentSummarizer, refreshTeamStatuses, summarizeTeamComments } from './team-status-sync';
-export { PAST_WORK_STALE_MS, pastWorkSyncedAt, syncPastWork } from './past-work-sync';
+export { refreshSlackActivity, summarizeSlackNotices } from './slack-activity-sync';
+export {
+  extractPastWorkFacts,
+  PAST_WORK_STALE_MS,
+  pastWorkSyncedAt,
+  syncPastWork,
+} from './past-work-sync';
 export { SKU_STALE_MS, skusSyncedAt, syncSkus } from './sku-sync';
+export { syncSlackDigests } from './slack-digest-sync';

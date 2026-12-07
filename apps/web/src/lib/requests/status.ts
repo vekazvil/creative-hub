@@ -8,6 +8,7 @@ import {
   statusLookupSchema,
   statusReplySchema,
   type OtherRequest,
+  slackDigestLines,
   teamStatusForAssistant,
   teamStatusLine,
   type TeamPhase,
@@ -30,7 +31,16 @@ import { env } from '../env';
 import { freshTeamStatus } from '../jobs';
 import { placesFromOperations, readFormData } from './data';
 
-const { requests, projects, operations, statusMessages, teamStatuses, approvals, events } = schema;
+const {
+  requests,
+  projects,
+  operations,
+  statusMessages,
+  teamStatuses,
+  approvals,
+  events,
+  slackDigests,
+} = schema;
 
 /** Messages one person may send the status assistant per day. */
 const DAILY_LIMIT = 30;
@@ -146,6 +156,20 @@ async function loadTracked(where: SQL, detailedCount: number): Promise<TrackedRe
     getApprovers(),
   ]);
   const done = steps.filter((o) => o.status === 'succeeded');
+  // The daily read of each project's Slack channel: what was said there and what is open.
+  const digests = new Map(
+    (detailed.length
+      ? await db
+          .select({
+            requestId: slackDigests.requestId,
+            summary: slackDigests.summary,
+            open: slackDigests.open,
+          })
+          .from(slackDigests)
+          .where(inArray(slackDigests.requestId, detailed))
+      : []
+    ).map((d) => [d.requestId, slackDigestLines(d)]),
+  );
   const mondayAccountUrl = env().MONDAY_ACCOUNT_URL || undefined;
   return rows.map(({ request: r, projectNumber, mondayStatus, team }, index) => {
     const data = readFormData(r.draft);
@@ -186,6 +210,7 @@ async function loadTracked(where: SQL, detailedCount: number): Promise<TrackedRe
             team?.finalDeadline && `final deadline on the team's board: ${team.finalDeadline}`,
             team?.lastComment &&
               `last comment on the team's board, in full, by ${team.lastComment.author} on ${team.lastComment.at.slice(0, 10)}: "${team.lastComment.text.slice(0, 1200)}"`,
+            ...(digests.get(r.id) ?? []),
             ...history
               .filter((h) => h.requestId === r.id)
               .map(

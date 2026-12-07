@@ -1,12 +1,13 @@
-import { todayInTexas } from '@creative-hub/core';
+import { cardFlag, sortCards, todayInTexas } from '@creative-hub/core';
 import { ArrowRight, Plus } from 'lucide-react';
 import Link from 'next/link';
 
 import { RequestCard } from '@/components/request/request-card';
+import { canApprove, listApprovalCards } from '@/lib/approvals';
 import { getBrands } from '@/lib/brands';
-import { freshTeamStatus } from '@/lib/jobs';
+import { freshSlackActivity, freshTeamStatus } from '@/lib/jobs';
 import { listOwnRequests, sentRequestIds } from '@/lib/requests/data';
-import { groupOpen, OPEN_STATUSES } from '@/lib/requests/groups';
+import { OPEN_STATUSES } from '@/lib/requests/groups';
 import { requireSession } from '@/lib/session';
 
 import { DescribeBox } from './describe-box';
@@ -24,25 +25,39 @@ function greeting(date = new Date()) {
   return 'Good evening';
 }
 
-/** How many cards a group shows on Home before "See all". Blocked and Pending show in full. */
-const PROGRESS_LIMIT = 8;
+/**
+ * Home is one short list, so nobody is met by everything at once (the client, Dec 2026): every
+ * card that needs this person, then the closest due dates until the list has this many cards.
+ * The rest, and the groups, are on My requests.
+ */
+const HOME_CARDS = 6;
 
 export default async function HomePage() {
   const { user } = await requireSession();
   const first = user.name.split(' ')[0];
   // What the team's Monday items say now, before the cards are read.
-  await freshTeamStatus(await sentRequestIds(user.email));
-  const [rows, brands] = await Promise.all([listOwnRequests(user.email), getBrands()]);
+  const sent = await sentRequestIds(user.email);
+  await Promise.all([freshTeamStatus(sent), freshSlackActivity(sent)]);
+  const [rows, brands, approvals] = await Promise.all([
+    listOwnRequests(user.email),
+    getBrands(),
+    // Urgent requests of others that wait for this person's approval.
+    canApprove(user.email) ? listApprovalCards() : [],
+  ]);
   const today = todayInTexas();
   const brandName = (code: string | null) => brands.find((b) => b.code === code)?.name;
 
-  // Most pressing first inside a group: nearest deadline, then no date. Drafts are not open
-  // with the team; they are counted on their own line below.
-  const byDue = rows
-    .filter((r) => OPEN_STATUSES.includes(r.status))
-    .sort((a, b) => (a.finalFilesOn ?? '9999').localeCompare(b.finalFilesOn ?? '9999'));
-  const groups = groupOpen(byDue).filter((g) => g.rows.length > 0);
-  const openCount = groups.reduce((n, g) => n + g.rows.length, 0);
+  // What needs this person first ("Review needed" on top), then the closest due date, then no
+  // date. Drafts are not open with the team; they are counted on their own line below.
+  const toApprove = approvals.filter((a) => !rows.some((r) => r.id === a.id));
+  const open = sortCards(
+    rows.filter((r) => OPEN_STATUSES.includes(r.status)),
+    today,
+  );
+  const flagged = open.filter((r) => cardFlag(r));
+  const needYou = flagged.length + toApprove.length;
+  const shown = open.slice(0, Math.max(flagged.length, HOME_CARDS - toApprove.length));
+  const openCount = open.length;
   const drafts = rows.filter((r) => r.status === 'draft').length;
 
   return (
@@ -51,47 +66,43 @@ export default async function HomePage() {
         {greeting()}, {first}.
       </h1>
       <p className="mt-1 text-[17px] text-muted-foreground">
-        {openCount > 0
-          ? 'Here’s what’s open with the creative team. Check it before you send something new.'
-          : 'Nothing is open with the creative team right now.'}
+        {needYou > 0
+          ? `${needYou} ${needYou === 1 ? 'request needs' : 'requests need'} you.${openCount > flagged.length ? ' The rest is with the creative team.' : ''}`
+          : openCount > 0
+            ? 'Here’s what’s open with the creative team. Nothing needs you right now.'
+            : 'Nothing is open with the creative team right now.'}
       </p>
 
       {/* Open requests come before the ways to start a new one. */}
-      {groups.length > 0 && (
-        <div className="mt-6 space-y-7">
-          {groups.map((g) => {
-            const shown = g.id === 'progress' ? g.rows.slice(0, PROGRESS_LIMIT) : g.rows;
-            return (
-              <section key={g.id} aria-labelledby={`home-${g.id}`}>
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                  <h2 id={`home-${g.id}`} className="text-[19px] font-semibold">
-                    {g.label}
-                    <span className="ml-2 text-[15px] font-normal text-muted-foreground tabular-nums">
-                      {g.rows.length}
-                    </span>
-                  </h2>
-                  <p className="text-sm text-muted-foreground">{g.hint}</p>
-                  {shown.length < g.rows.length && (
-                    <Link
-                      href="/requests"
-                      className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                    >
-                      See all {g.rows.length}
-                      <ArrowRight className="size-3.5" aria-hidden />
-                    </Link>
-                  )}
-                </div>
-                <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {shown.map((r) => (
-                    <li key={r.id}>
-                      <RequestCard request={r} brandName={brandName(r.brandCode)} today={today} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
+      {(toApprove.length > 0 || shown.length > 0) && (
+        <section aria-label="Your requests" className="mt-6">
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {toApprove.map((r) => (
+              <li key={r.id}>
+                <RequestCard
+                  request={r}
+                  brandName={brandName(r.brandCode)}
+                  today={today}
+                  approval={{ from: r.from }}
+                />
+              </li>
+            ))}
+            {shown.map((r) => (
+              <li key={r.id}>
+                <RequestCard request={r} brandName={brandName(r.brandCode)} today={today} />
+              </li>
+            ))}
+          </ul>
+          {openCount > 0 && (
+            <Link
+              href="/requests"
+              className="mt-4 inline-flex items-center gap-1 text-[15px] font-medium text-primary hover:underline"
+            >
+              {shown.length < openCount ? `See all ${openCount} requests` : 'Open My requests'}
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          )}
+        </section>
       )}
 
       {drafts > 0 && (

@@ -23,6 +23,7 @@ import { eq, sql } from 'drizzle-orm';
 
 import { getDb } from '../db';
 import { processJobsAfterResponse } from '../jobs';
+import { notifyAfterSend } from '../notify';
 import { emptyFormData } from './data';
 import { prefillFromNotes } from './prefill';
 
@@ -114,10 +115,10 @@ export async function writeDraft(id: string, data: RequestFormData) {
 }
 
 /**
- * Writes one server-owned key of the draft (the agents' results) without touching the rest, so
+ * Writes one server-owned key of the draft (the agents' results, the merch list) without touching the rest, so
  * two agents finishing at the same time can't overwrite each other or the requester's answers.
  */
-export async function writeDraftKey(id: string, key: 'assist' | 'pm', value: unknown) {
+export async function writeDraftKey(id: string, key: 'assist' | 'pm' | 'merch', value: unknown) {
   await getDb()
     .update(requests)
     .set({
@@ -139,11 +140,11 @@ export async function submitDraft(
   },
   actorEmail: string,
   /** For a public link: the person who gave their email becomes requester and sender. */
-  opts: { requesterEmail?: string; slackChannel?: boolean } = {},
+  opts: { requesterEmail?: string } = {},
 ) {
   const { request, type, mode } = r;
-  // The send-time choices are kept with the brief, where the creation job reads them.
-  const data: RequestFormData = { ...r.data, slackChannel: opts.slackChannel === true };
+  // Every project gets a Slack channel. Requests sent while it was a choice keep `false`.
+  const data: RequestFormData = { ...r.data, slackChannel: true };
   const missing = missingRequired(buildSections(type, mode, data), data);
   const unchecked = uncheckedAnswers(data);
   const pmOpen = blockingPmQuestions(data);
@@ -200,5 +201,6 @@ export async function submitDraft(
     }
   });
   if (!urgent) processJobsAfterResponse();
+  notifyAfterSend(request.id, urgent && notice ? { workingDays: notice.workingDays } : null);
   return { ok: true as const };
 }

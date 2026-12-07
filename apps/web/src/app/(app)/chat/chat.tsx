@@ -35,6 +35,7 @@ import type { ChatListItem } from '@/lib/chats';
 
 import { deleteChat, openFormFromChat, sendChatMessage } from './actions';
 import { ChatSidebar, ChatSidebarSpacer, MobileChats } from './chat-sidebar';
+import { QuestionCards } from './question-cards';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 
@@ -344,6 +345,15 @@ export function Chat({
                         <div className="min-w-0 flex-1 pt-0.5 text-[16px] leading-[1.7] whitespace-pre-wrap text-foreground/90">
                           <span className="sr-only">Creative Hub:</span>
                           {m.content}
+                          {/* Answers to tap, only under the question that is still open. */}
+                          {i === messages.length - 1 && state.ask && !ready && (
+                            <QuestionCards
+                              key={`${i}-${state.ask.fieldId}`}
+                              question={state.ask}
+                              disabled={thinking}
+                              onAnswer={(text) => void send(text)}
+                            />
+                          )}
                         </div>
                       </>
                     ) : (

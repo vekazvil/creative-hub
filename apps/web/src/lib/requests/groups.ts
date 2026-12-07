@@ -6,7 +6,7 @@ import type { RequestStatus } from '@creative-hub/core';
  * - Blocked: setting it up failed, or the team marked it Stuck or Missing Info.
  * - Pending: waits for the PM or creative manager (deadline under 5 working days).
  * - For review: the team waits on the requester (For Feedback, Requester Review, or the
- *   "Revisions / Adjustments by Requester" group; to confirm with Nabor).
+ *   "Revisions / Adjustments by Requester" group, Needs Changes; confirmed by the client).
  * - In progress: everything else that is open.
  * `groupRankSql` in data.ts is the same rule in SQL; keep them together.
  */

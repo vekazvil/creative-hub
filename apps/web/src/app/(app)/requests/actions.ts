@@ -23,8 +23,14 @@ import { z } from 'zod';
 
 import { getAiClient, logAiCall } from '@/lib/ai';
 import { getDb } from '@/lib/db';
+import {
+  formAssistSchema,
+  runFormAssist,
+  type FormAssistInput,
+  type FormAssistResult,
+} from '@/lib/form-assist';
 import { findPastWork, likelyBrandCode } from '@/lib/past-work';
-import { formDataSchema, getOwnRequest, sendOptionsSchema } from '@/lib/requests/data';
+import { formDataSchema, getOwnRequest } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
 import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
 import { askStatus } from '@/lib/requests/status';
@@ -173,9 +179,10 @@ export async function saveDraft(id: string, data: RequestFormData) {
     form:
       stored.form &&
       withRemovedFields(stored.form, parsed.form ? parsed.form.removed : stored.form.removed),
-    // The agent's read is written by the server only.
+    // The agent's read and the merch list are written by the server only.
     assist: stored.assist,
     pm: stored.pm,
+    merch: stored.merch,
   });
   return { ok: true as const, savedAt: new Date().toISOString() };
 }
@@ -201,12 +208,11 @@ export async function acceptSuggestedWording(id: string, fieldIds: string[]) {
   revalidatePath(`/requests/${id}/review`);
 }
 
-export async function submitRequest(id: string, options?: unknown) {
+export async function submitRequest(id: string) {
   const { user } = await requireSession();
   const own = await getOwnRequest(id, user.email);
   if (own.request.status !== 'draft') redirect(`/requests/${id}`);
-  const { slackChannel } = sendOptionsSchema.parse(options ?? {});
-  const res = await submitDraft(own, user.email, { slackChannel });
+  const res = await submitDraft(own, user.email);
   if (!res.ok) return res;
   revalidatePath('/requests');
   redirect(`/requests/${id}`);
@@ -239,4 +245,25 @@ export async function askAboutRequest(requestId: string, question: string) {
   if (!q.success) return { ok: false as const, error: 'Ask a question first.' };
   await getOwnRequest(id.data, user.email);
   return askStatus(user.email, q.data, id.data);
+}
+
+/** The assistant on top of the form: one message, the fields it fills come back as changes. */
+export async function assistForm(
+  id: string,
+  text: string,
+  form: Omit<FormAssistInput, 'text'>,
+): Promise<FormAssistResult> {
+  const { user } = await requireSession();
+  const own = await getOwnRequest(id, user.email);
+  if (own.request.status !== 'draft') return { ok: false, error: 'This request was already sent.' };
+  const parsed = formAssistSchema.safeParse({ ...form, text });
+  if (!parsed.success) return { ok: false, error: 'Write a message first.' };
+  return runFormAssist({
+    requestId: id,
+    ownerEmail: user.email,
+    user,
+    type: own.type,
+    mode: own.mode,
+    input: parsed.data,
+  });
 }

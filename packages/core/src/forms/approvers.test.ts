@@ -24,20 +24,24 @@ describe('approvers', () => {
     expect(searchApprovers(PEOPLE, 'old')).toEqual([]);
   });
 
-  it('chat answers for the approver must be someone on the list', () => {
+  it('chat answers for the point of contact must be someone on the list', () => {
     const state = { ...emptyIntakeState(), workType: 'sell' };
-    const turn = (v: string) => ({
+    const turn = (fieldId: string, v: string) => ({
       workType: null,
       mode: null,
-      answers: [{ fieldId: 'approver', values: [v], source: 'chat' as const, note: null }],
+      answers: [{ fieldId, values: [v], source: 'chat' as const, note: null }],
       stillMissing: [],
+      question: null,
       reply: '',
       ready: false,
     });
-    const ok = applyIntakeTurn(state, turn('Ana Ruiz'), [], PEOPLE);
-    expect(ok.state.values.approver).toBe('ana.ruiz@vilore.com');
-    const bad = applyIntakeTurn(state, turn('Somebody Else'), [], PEOPLE);
-    expect(bad.rejected).toEqual(['approver']);
-    expect(bad.state.values.approver).toBeUndefined();
+    const ok = applyIntakeTurn(state, turn('point_of_contact', 'Ana Ruiz'), [], PEOPLE);
+    expect(ok.state.values.point_of_contact).toBe('ana.ruiz@vilore.com');
+    const bad = applyIntakeTurn(state, turn('point_of_contact', 'Somebody Else'), [], PEOPLE);
+    expect(bad.rejected).toEqual(['point_of_contact']);
+    expect(bad.state.values.point_of_contact).toBeUndefined();
+    // The creative team assigns the approver; the chat cannot set it.
+    const approver = applyIntakeTurn(state, turn('approver', 'Ana Ruiz'), [], PEOPLE);
+    expect(approver.rejected).toEqual(['approver']);
   });
 });

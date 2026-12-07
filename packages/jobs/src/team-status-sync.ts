@@ -1,4 +1,9 @@
-import { readMondayItems, type AiClient } from '@creative-hub/connectors';
+import {
+  readMondayItems,
+  readMondayPeople,
+  type AiClient,
+  type MondayPerson,
+} from '@creative-hub/connectors';
 import {
   commentSummaryInstructions,
   commentSummarySchema,
@@ -29,6 +34,7 @@ export function toSnapshot(item: Awaited<ReturnType<typeof readMondayItems>>[num
   const snapshot: MondayItemSnapshot = {
     groupTitle: item.groupTitle,
     statusLabel: c[COL.status]?.trim() || null,
+    statusColor: item.statusColors[COL.status] ?? null,
     responsible: (c[RESPONSIBLE_COL] ?? '')
       .split(',')
       .map((p) => p.trim())
@@ -94,11 +100,26 @@ export async function refreshTeamStatuses(
   const items = new Map(
     (await readMondayItems(toRead.map((d) => d.itemId!))).map((i) => [i.id, i]),
   );
+  // Names and photos of everyone responsible, in one call. Without them the card shows the
+  // names from the column, with initials.
+  const people = new Map<string, MondayPerson>();
+  try {
+    const ids = [...items.values()].flatMap((i) => i.peopleIds[RESPONSIBLE_COL] ?? []);
+    for (const p of await readMondayPeople(ids)) people.set(p.id, p);
+  } catch (error) {
+    console.error('[team-status] people read failed', error);
+  }
   let read = 0;
   for (const row of toRead) {
     const item = items.get(row.itemId!);
     if (!item) continue; // not visible any more (moved or no access); try again next time
     const status = readTeamStatus(toSnapshot(item));
+    const known = (item.peopleIds[RESPONSIBLE_COL] ?? []).flatMap((id) => people.get(id) ?? []);
+    // Fewer than the column names: someone could not be read, so keep every name as it is shown.
+    const peopleInfo =
+      known.length === status.people.length
+        ? known
+        : status.people.map((name) => ({ id: '', name, photoUrl: null }));
     const sameComment = !!status.lastComment && row.summaryOf === status.lastComment.id;
     const values = {
       mondayItemId: item.id,
@@ -106,6 +127,8 @@ export async function refreshTeamStatuses(
       groupTitle: item.groupTitle || null,
       statusLabel: status.statusLabel,
       people: status.people,
+      peopleInfo,
+      statusColor: status.statusColor ?? null,
       finalDeadline: status.finalDeadline,
       draftDue: status.draftDue,
       timeTrackedSeconds: status.timeTracked?.seconds ?? null,

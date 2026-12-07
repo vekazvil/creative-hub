@@ -24,6 +24,8 @@ export type TeamPhase = (typeof TEAM_PHASES)[number];
 export interface MondayItemSnapshot {
   groupTitle: string;
   statusLabel: string | null;
+  /** The colour of the status label on the board, e.g. "#fdab3d". */
+  statusColor?: string | null;
   /** People in "🙋 Responsible". */
   responsible: string[];
   finalDeadline: string | null;
@@ -45,6 +47,7 @@ export interface TeamStatus {
   phase: TeamPhase;
   people: string[];
   statusLabel: string | null;
+  statusColor?: string | null;
   finalDeadline: string | null;
   draftDue: string | null;
   /** Seconds logged in the board's time tracker, and whether a timer is running now. */
@@ -54,7 +57,7 @@ export interface TeamStatus {
 }
 
 /** Statuses that mean the team needs something from the requester. */
-const WAITING_STATUSES = ['for feedback', 'requester review', 'missing info'];
+const WAITING_STATUSES = ['for feedback', 'requester review', 'missing info', 'needs changes'];
 /** Updates that aren't a person talking: Ana's brief copy, meeting summaries. */
 const NOT_A_COMMENT = [/^short details\s*:/i, /^creative hub brief/i];
 const NOT_A_PERSON = ['project meeting sync'];
@@ -69,7 +72,7 @@ export function teamPhase(groupTitle: string, statusLabel: string | null): TeamP
   if (s.includes('canceled') || s.includes('cancelled') || s.includes('rejected'))
     return 'cancelled';
   if (s === 'on hold' || g.includes('on hold')) return 'on_hold';
-  // To confirm with Nabor: does this group always mean the team waits on the requester?
+  // Confirmed by the client (Dec 2026): this group and these statuses wait on the requester.
   if ((g.includes('revision') && g.includes('requester')) || has(statusLabel, WAITING_STATUSES))
     return 'waiting_on_you';
   if (s === 'on review') return 'review';
@@ -93,6 +96,7 @@ export function readTeamStatus(item: MondayItemSnapshot): TeamStatus {
     phase: teamPhase(item.groupTitle, item.statusLabel),
     people: item.responsible,
     statusLabel: item.statusLabel,
+    statusColor: item.statusColor ?? null,
     finalDeadline: item.finalDeadline,
     draftDue: item.draftDue,
     timeTracked: item.timeTracked ?? null,
@@ -169,9 +173,14 @@ export const commentSummarySchema = z.object({
     .describe('One short sentence in English: what the comment asks or says, and of whom.'),
 });
 
-export function commentSummaryInstructions(author: string): string {
+export function commentSummaryInstructions(
+  author: string,
+  /** Where it was written; the summary reads the same either way. */
+  where: 'board' | 'slack' = 'board',
+): string {
+  const place = where === 'slack' ? "in a project's Slack channel" : 'on a project board';
   return [
-    `Summarize a comment that ${author} from the creative team wrote on a project board, in one short sentence of at most 20 words, in English (also when the comment is in Spanish).`,
+    `Summarize a comment that ${author} from the creative team wrote ${place}, in one short sentence of at most 20 words, in English (also when the comment is in Spanish).`,
     `- Always start with the author's first name: "${author.split(' ')[0]} …". The author is who wrote it, never the person they mention.`,
     '- If it asks someone for something (a file, a confirmation, feedback, an update), say who is asked, by first name from the @mention, and what: "Ana asks Alfredo for an update on these tasks."',
     '- Never write "you". If nobody is mentioned, say what is asked without naming anyone.',

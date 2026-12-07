@@ -27,7 +27,7 @@ export const getApprovers = cache(async (): Promise<Approver[]> => {
   }));
 });
 
-/** Active approvers with their row ids, for the Approvers page. */
+/** Active approvers with their row ids, for the People page. */
 export async function listActiveApprovers() {
   return getDb()
     .select({

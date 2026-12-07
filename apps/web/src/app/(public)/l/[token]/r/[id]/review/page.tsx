@@ -54,7 +54,6 @@ export default async function PublicReviewPage({
           urgent={urgent}
           unchecked={unchecked}
           pmOpen={pmOpen}
-          slack={integrationsOn().slack}
           submit={submitPublicRequest.bind(null, token)}
           backHref={`${base}/r/${id}`}
           requestCode={sendPublicSubmitCode.bind(null, token)}

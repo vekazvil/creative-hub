@@ -1,6 +1,16 @@
 'use client';
 
-import { ClipboardList, Link2, LogOut, MessageCircle, Plus, UserCheck } from 'lucide-react';
+import {
+  ClipboardList,
+  Link2,
+  ListChecks,
+  LogOut,
+  MessageCircle,
+  MessageSquareText,
+  Plus,
+  Shirt,
+  UserCheck,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -26,7 +36,13 @@ function initials(name: string) {
 
 const item = 'gap-2.5 rounded-xl px-3 py-2 text-[15px] cursor-pointer';
 
-export function UserMenu({ user }: { user: { name: string; email: string } }) {
+export function UserMenu({
+  user,
+  admin = false,
+}: {
+  user: { name: string; email: string };
+  admin?: boolean;
+}) {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -73,15 +89,34 @@ export function UserMenu({ user }: { user: { name: string; email: string } }) {
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild className={item}>
+            <Link href="/work">
+              <ListChecks /> My work
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild className={item}>
             <Link href="/links">
               <Link2 /> Public links
             </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem asChild className={item}>
-            <Link href="/approvers">
-              <UserCheck /> Approvers
-            </Link>
-          </DropdownMenuItem>
+          {admin && (
+            <>
+              <DropdownMenuItem asChild className={item}>
+                <Link href="/people">
+                  <UserCheck /> People
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild className={item}>
+                <Link href="/merch">
+                  <Shirt /> Merch items
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild className={item}>
+                <Link href="/feedback">
+                  <MessageSquareText /> Feedback
+                </Link>
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator className="mx-1" />
         <DropdownMenuItem

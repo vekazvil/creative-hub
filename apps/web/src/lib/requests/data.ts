@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   DEFAULT_CAMPAIGN_PIECES,
+  merchCatalogSchema,
   storedFormSchema,
   resolveWorkType,
   type RequestFormData,
@@ -32,7 +33,8 @@ import { getDb } from '../db';
 import { addDays, PAGE_SIZE, TABS, type RequestFilters, type TabId } from './filters';
 import { BLOCKED_LABEL, OPEN_GROUPS, OPEN_STATUSES, type OpenGroupId } from './groups';
 
-const { requests, publicLinks, operations, projects, teamStatuses } = schema;
+const { requests, publicLinks, operations, projects, teamStatuses, slackActivity, slackSeen } =
+  schema;
 
 /** Requests someone may see: they asked for it, sent it, or it came through their public link. */
 function visibleTo(email: string) {
@@ -53,9 +55,6 @@ const valuesSchema = z.record(
   z.string(),
   z.union([z.string().max(20_000), z.array(z.string().max(2_000)).max(100)]),
 );
-
-/** Choices made on "Check and send", next to the Send button. */
-export const sendOptionsSchema = z.object({ slackChannel: z.boolean().default(false) });
 
 export const formDataSchema = z.object({
   values: valuesSchema,
@@ -91,6 +90,7 @@ export const formDataSchema = z.object({
   form: storedFormSchema.optional(),
   contact: z.object({ name: z.string().max(200), email: z.string().max(320) }).optional(),
   slackChannel: z.boolean().optional(),
+  merch: merchCatalogSchema.optional(),
   pm: z
     .object({
       fingerprint: z.string().max(64),
@@ -201,6 +201,17 @@ export async function sentRequestIds(email: string) {
   return rows.map((r) => r.id);
 }
 
+/** What the card's Slack line needs: the last message in the project channel and who saw it. */
+const slackColumns = {
+  slackNoticeTs: slackActivity.noticeTs,
+  slackAuthor: slackActivity.noticeAuthorName,
+  slackSummary: slackActivity.summary,
+  slackRequesterLastTs: slackActivity.requesterLastTs,
+  slackSeenTs: slackSeen.seenTs,
+};
+const seenBy = (email: string) =>
+  and(eq(slackSeen.requestId, requests.id), eq(slackSeen.email, email.toLowerCase()));
+
 /** Drafts and open requests for Home, last touched first. Closed ones are left out. */
 export async function listOwnRequests(email: string) {
   return getDb()
@@ -218,11 +229,18 @@ export async function listOwnRequests(email: string) {
       publicLinkId: requests.publicLinkId,
       teamPhase: teamStatuses.phase,
       teamStatusLabel: teamStatuses.statusLabel,
+      teamStatusColor: teamStatuses.statusColor,
       teamPeople: teamStatuses.people,
+      teamPeopleInfo: teamStatuses.peopleInfo,
+      teamDraftDue: teamStatuses.draftDue,
+      teamFinalDeadline: teamStatuses.finalDeadline,
       teamSummary: teamStatuses.commentSummary,
+      ...slackColumns,
     })
     .from(requests)
     .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
+    .leftJoin(slackActivity, eq(slackActivity.requestId, requests.id))
+    .leftJoin(slackSeen, seenBy(email))
     .where(
       and(
         visibleTo(email),
@@ -338,11 +356,18 @@ export async function queryOwnRequests(
       publicLinkId: requests.publicLinkId,
       teamPhase: teamStatuses.phase,
       teamStatusLabel: teamStatuses.statusLabel,
+      teamStatusColor: teamStatuses.statusColor,
       teamPeople: teamStatuses.people,
+      teamPeopleInfo: teamStatuses.peopleInfo,
+      teamDraftDue: teamStatuses.draftDue,
+      teamFinalDeadline: teamStatuses.finalDeadline,
       teamSummary: teamStatuses.commentSummary,
+      ...slackColumns,
     })
     .from(requests)
     .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
+    .leftJoin(slackActivity, eq(slackActivity.requestId, requests.id))
+    .leftJoin(slackSeen, seenBy(email))
     .where(inTab)
     .orderBy(...order)
     .limit(PAGE_SIZE)
@@ -413,4 +438,46 @@ export function placesFromOperations(
       return typeof url === 'string' && /^https:\/\//.test(url) ? url : undefined;
     })(),
   };
+}
+
+/**
+ * Where the card's Slack line leads: the last message in the request's project channel, or the
+ * channel itself when there is none. Null when the request has no channel.
+ */
+export async function getSlackTarget(requestId: string) {
+  const db = getDb();
+  const [[op], [activity]] = await Promise.all([
+    db
+      .select({ response: operations.response })
+      .from(operations)
+      .where(
+        and(
+          eq(operations.requestId, requestId),
+          eq(operations.operation, 'slack.channel'),
+          eq(operations.status, 'succeeded'),
+        ),
+      )
+      .limit(1),
+    db.select().from(slackActivity).where(eq(slackActivity.requestId, requestId)).limit(1),
+  ]);
+  const channelUrl = op?.response?.url;
+  if (typeof channelUrl !== 'string' || !/^https:\/\/[a-z0-9-]+\.slack\.com\//.test(channelUrl))
+    return null;
+  return {
+    channelUrl,
+    noticeTs: activity?.noticeTs ?? null,
+    /** Everything read so far counts as seen once the person opens the channel. */
+    seenUpTo: activity?.lastTs ?? activity?.noticeTs ?? null,
+  };
+}
+
+/** Remembers that this person opened the channel, so the line leaves their card. */
+export async function markSlackSeen(requestId: string, email: string, seenTs: string) {
+  await getDb()
+    .insert(slackSeen)
+    .values({ requestId, email: email.toLowerCase(), seenTs })
+    .onConflictDoUpdate({
+      target: [slackSeen.requestId, slackSeen.email],
+      set: { seenTs, seenAt: new Date() },
+    });
 }

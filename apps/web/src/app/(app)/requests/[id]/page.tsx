@@ -4,12 +4,14 @@ import { RequestDetail } from '@/components/request/request-detail';
 import { RequestForm } from '@/components/request/request-form';
 import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
+import { formAssistAvailable, formAssistHistory } from '@/lib/form-assist';
+import { withMerchCatalog } from '@/lib/merch-catalog';
 import { freshPastWork, getTimingFor } from '@/lib/past-work';
 import { freshSkus, getSkuProducts } from '@/lib/skus';
 import { getOwnRequest } from '@/lib/requests/data';
 import { requireSession } from '@/lib/session';
 
-import { askAboutRequest } from '../actions';
+import { askAboutRequest, assistForm } from '../actions';
 
 export const metadata: Metadata = { title: 'Request' };
 
@@ -27,11 +29,16 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         type={type}
         timing={await getTimingFor(type, data)}
         mode={mode}
-        initial={data}
+        initial={await withMerchCatalog(id, type.id, data)}
         requester={user.name}
         brands={await getBrands()}
         approvers={await getApprovers()}
         skus={await getSkuProducts()}
+        assist={
+          formAssistAvailable(type)
+            ? { send: assistForm.bind(null, id), ...(await formAssistHistory(id, user.email)) }
+            : undefined
+        }
       />
     );
   }

@@ -94,11 +94,101 @@ export async function inviteToSlackChannel(channelId: string, userIds: string[])
   }
 }
 
-export async function postSlackMessage(channelId: string, text: string) {
+/** Posts a message; with `blocks` the text is what notifications and old clients show. */
+export async function postSlackMessage(
+  channelId: string,
+  text: string,
+  blocks?: Record<string, unknown>[],
+) {
   const d = await slackCall<{ ts: string }>('chat.postMessage', {
     channel: channelId,
     text,
+    blocks: blocks ? JSON.stringify(blocks) : undefined,
     unfurl_links: false,
+    unfurl_media: false,
   });
   return d.ts;
+}
+
+/**
+ * Uploads a file into a channel (in the thread of `threadTs` when given), the way Slack wants
+ * it since 2025: ask for an upload URL, send the bytes, then share. Needs `files:write`.
+ */
+export async function uploadSlackFile(input: {
+  channelId: string;
+  filename: string;
+  title: string;
+  bytes: Uint8Array;
+  threadTs?: string;
+  comment?: string;
+}) {
+  const { upload_url, file_id } = await slackCall<{ upload_url: string; file_id: string }>(
+    'files.getUploadURLExternal',
+    { filename: input.filename, length: String(input.bytes.byteLength) },
+  );
+  const body = new Uint8Array(input.bytes.byteLength);
+  body.set(input.bytes);
+  const res = await fetch(upload_url, { method: 'POST', body });
+  if (!res.ok) throw new SlackError(`upload_http_${res.status}`, 'files.upload');
+  await slackCall('files.completeUploadExternal', {
+    files: JSON.stringify([{ id: file_id, title: input.title }]),
+    channel_id: input.channelId,
+    thread_ts: input.threadTs,
+    initial_comment: input.comment,
+  });
+  return file_id;
+}
+
+/** Errors that mean "the bot may not read this", not that something broke. */
+export const SLACK_CANNOT_READ = ['missing_scope', 'not_in_channel', 'channel_not_found'];
+
+export interface SlackChannelMessage {
+  ts: string;
+  user?: string;
+  bot_id?: string;
+  subtype?: string;
+  text?: string;
+  /** On a message that started a thread: how many replies it has. */
+  reply_count?: number;
+  thread_ts?: string;
+}
+
+/**
+ * Read only: the messages of a channel the bot is in, newest first, after `oldestTs` when given
+ * (at most `limit`). Needs `channels:history` or `groups:history`; thread replies are not
+ * included.
+ */
+export async function readSlackChannel(channelId: string, oldestTs?: string | null, limit = 30) {
+  const d = await slackCall<{ messages?: SlackChannelMessage[] }>('conversations.history', {
+    channel: channelId,
+    limit: String(limit),
+    ...(oldestTs ? { oldest: oldestTs, inclusive: false } : {}),
+  });
+  return d.messages ?? [];
+}
+
+/**
+ * Read only: the replies in one thread (without the message that started it), oldest first.
+ * Same scopes as `readSlackChannel`.
+ */
+export async function readSlackThread(channelId: string, threadTs: string, limit = 100) {
+  const d = await slackCall<{ messages?: SlackChannelMessage[] }>('conversations.replies', {
+    channel: channelId,
+    ts: threadTs,
+    limit: String(limit),
+  });
+  return (d.messages ?? []).filter((m) => m.ts !== threadTs);
+}
+
+/** A person's name as shown in Slack; null when Slack does not know the id. */
+export async function slackUserName(userId: string): Promise<string | null> {
+  try {
+    const d = await slackCall<{
+      user: { real_name?: string; name?: string; profile?: { display_name?: string } };
+    }>('users.info', { user: userId });
+    return d.user.real_name || d.user.profile?.display_name || d.user.name || null;
+  } catch (error) {
+    if (error instanceof SlackError && error.code === 'user_not_found') return null;
+    throw error;
+  }
 }

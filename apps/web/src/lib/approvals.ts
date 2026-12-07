@@ -47,6 +47,44 @@ export async function pendingApprovalCount() {
   return row?.n ?? 0;
 }
 
+/**
+ * Urgent requests waiting for a decision, as cards for the approver's Home: closest final date
+ * first. The same rows the Approvals page lists, without the brief.
+ */
+export async function listApprovalCards() {
+  const rows = await getDb()
+    .select({
+      id: requests.id,
+      title: requests.title,
+      workType: requests.workType,
+      mode: requests.mode,
+      status: requests.status,
+      brandCode: requests.brandCode,
+      updatedAt: requests.updatedAt,
+      submittedAt: requests.submittedAt,
+      firstDraftOn: requests.firstDraftOn,
+      finalFilesOn: requests.finalFilesOn,
+      publicLinkId: requests.publicLinkId,
+      requesterEmail: requests.requesterEmail,
+      data: briefVersions.data,
+    })
+    .from(requests)
+    .innerJoin(
+      briefVersions,
+      and(
+        eq(briefVersions.requestId, requests.id),
+        eq(briefVersions.version, requests.currentBriefVersion),
+      ),
+    )
+    .where(eq(requests.status, 'pending_approval'))
+    .orderBy(asc(requests.finalFilesOn), asc(requests.submittedAt))
+    .limit(30);
+  return rows.map(({ data, requesterEmail, ...row }) => ({
+    ...row,
+    from: (data as unknown as RequestFormData).contact?.name?.trim() || requesterEmail,
+  }));
+}
+
 /** Urgent requests waiting for a decision, oldest first, with their brief as sent. */
 export async function listPendingApprovals() {
   const db = getDb();

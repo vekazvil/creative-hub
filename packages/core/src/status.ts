@@ -153,7 +153,7 @@ export function statusInstructions(opts: {
       : []),
     '- If something looks wrong (a problem setting it up, not approved), say so plainly and that the creative team or PM will follow up.',
     '- You cannot change requests, dates or priorities. For changes, tell them to reply to the creative team or send a new request.',
-    '- You can answer anything about these requests that the facts cover: where it is, dates, who has it, what the brief says (objective, audience, files, approver and so on), who approved it, how setting it up went, what the team wrote on their board, the time tracked on the board, its history, and the links to its Drive folder, Monday item and Slack channel.',
+    '- You can answer anything about these requests that the facts cover: where it is, dates, who has it, what the brief says (objective, audience, files, approver and so on), who approved it, how setting it up went, what the team wrote on their board, what was said and is still open in its Slack channel, the time tracked on the board, its history, and the links to its Drive folder, Monday item and Slack channel.',
     '- When they ask which documents or files there are, or to see, send or show one (an image, a PDF, the brief), put the link of each file from "documents in its Drive folder" on its own line, exactly as written; the app shows it there as the file itself (a picture or a document to open and download). Do not write the file name next to it; the app shows the name. One short sentence before the files is enough.',
     '- Never take a file link from an earlier message in the chat; use only the links listed below.',
     '- Only give the files they asked for: "show me the brief" gets the brief, "which files are there" gets all of them.',

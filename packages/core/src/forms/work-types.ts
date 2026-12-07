@@ -13,7 +13,7 @@ export function fieldId(label: string): string {
 
 function normalizeField(f: RawField): FieldDef {
   return {
-    id: fieldId(f.label),
+    id: f.id ?? fieldId(f.label),
     label: f.label,
     kind: f.kind,
     required: !!f.req,
@@ -21,6 +21,8 @@ function normalizeField(f: RawField): FieldDef {
     ...(f.ph && { placeholder: f.ph }),
     ...(f.hint && { hint: f.hint }),
     ...(f.half && { half: true }),
+    ...(f.showWhen && { showWhen: f.showWhen }),
+    ...(f.dynamicOptions && { dynamicOptions: f.dynamicOptions }),
   };
 }
 

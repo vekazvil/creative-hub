@@ -9,6 +9,8 @@ export interface AiUsage {
   model: string;
   inputTokens: number;
   outputTokens: number;
+  /** Speech to text billed by length instead of tokens. */
+  audioSeconds?: number;
 }
 
 export interface StructuredRequest<T> {

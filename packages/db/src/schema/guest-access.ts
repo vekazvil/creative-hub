@@ -44,3 +44,19 @@ export const statusMessages = pgTable(
     index('status_messages_request_idx').on(t.requestId, t.email, t.id),
   ],
 );
+
+/**
+ * The work assistant's chat ("My work"): one thread per signed-in person, about their tasks on
+ * the creative team's Monday board.
+ */
+export const workMessages = pgTable(
+  'work_messages',
+  {
+    id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    email: text().notNull(),
+    role: chatRole().notNull(),
+    content: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('work_messages_email_idx').on(t.email, t.id)],
+);

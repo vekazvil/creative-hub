@@ -9,8 +9,11 @@ import { UserMenu } from './user-menu';
 export function AppHeader({
   user,
   toApprove = 0,
+  admin = false,
 }: {
   user: { name: string; email: string };
+  /** Admins also get the lists they manage: People, Merch items, Feedback. */
+  admin?: boolean;
   /** Urgent requests waiting for a decision, shown on the To approve link. */
   toApprove?: number;
 }) {
@@ -26,6 +29,7 @@ export function AppHeader({
         <nav aria-label="Main" className="hidden h-full items-center gap-1 md:flex">
           <NavLink href="/chat">Chat</NavLink>
           <NavLink href="/requests">My requests</NavLink>
+          <NavLink href="/work">My work</NavLink>
           <NavLink href="/links">Public links</NavLink>
           <NavLink href="/approvals">
             To approve
@@ -35,7 +39,13 @@ export function AppHeader({
               </span>
             )}
           </NavLink>
-          <NavLink href="/approvers">Approvers</NavLink>
+          {admin && (
+            <>
+              <NavLink href="/people">People</NavLink>
+              <NavLink href="/merch">Merch items</NavLink>
+              <NavLink href="/feedback">Feedback</NavLink>
+            </>
+          )}
         </nav>
         <div className="ml-auto flex items-center gap-3">
           <Link
@@ -47,7 +57,7 @@ export function AppHeader({
             </span>
             New public link
           </Link>
-          <UserMenu user={user} />
+          <UserMenu user={user} admin={admin} />
         </div>
       </div>
     </header>

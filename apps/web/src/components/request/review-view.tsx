@@ -250,8 +250,8 @@ export function ReviewView({
               {integrations.drive && <li>A Drive folder is made with the brief and your files.</li>}
               {integrations.slack && (
                 <li>
-                  A Slack channel opens for the project, with the brief and links, if you tick “Open
-                  a Slack channel” below.
+                  A Slack channel opens for the project, with the brief and links. You are added to
+                  it.
                 </li>
               )}
               <li>You can follow it under My requests.</li>

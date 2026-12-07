@@ -18,6 +18,7 @@ describe('teamPhase', () => {
     );
     expect(teamPhase('📝 Production', 'For Feedback')).toBe('waiting_on_you');
     expect(teamPhase('📝 Production', 'Missing Info/materials')).toBe('waiting_on_you');
+    expect(teamPhase('📝 Production', 'Needs Changes')).toBe('waiting_on_you');
     expect(teamPhase('📝 Production', 'In Progress')).toBe('production');
     expect(teamPhase('📥 Brief & Planning', 'Planning')).toBe('planning');
     expect(teamPhase('📝 Production', 'On Review')).toBe('review');

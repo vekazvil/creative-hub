@@ -20,7 +20,11 @@ const GREY = 'bg-background text-muted-foreground';
 /** Color of a status the assistant names: it says how much the status needs from the reader. */
 function statusTone(label: string): string {
   const s = label.toLowerCase();
-  if (/waiting on you|for feedback|requester review|missing info|waiting for approval/.test(s))
+  if (
+    /waiting on you|for feedback|requester review|missing info|needs changes|waiting for approval/.test(
+      s,
+    )
+  )
     return AMBER;
   if (/stuck|not approved|rejected|needs attention|overdue|late/.test(s)) return RED;
   if (/delivered|done|production|in progress|working/.test(s)) return GREEN;

@@ -1,8 +1,17 @@
 import type { RequestMode } from '../enums';
 import { approverLabel, findApprover, type Approver } from './approvers';
 import { brandCodes, brandLabel, findBrand, type Brand } from './brands';
-import { buildSections, F, isFilled, sectionValue, type FormSection } from './sections';
+import {
+  buildSections,
+  F,
+  isFilled,
+  sectionValue,
+  TEAM_ASSIGNED_FIELDS,
+  type FormSection,
+} from './sections';
 import type { FieldDef, FieldValue, RequestFormData, WorkType } from './types';
+import { involvedPerson } from './involved';
+import { merchItemsLabel } from './merch';
 import { PM_SKILLS } from './pm-skills';
 import { getWorkType } from './work-types';
 
@@ -55,11 +64,15 @@ export function displayValue(
         return a ? `${a.name} (${a.email})` : email;
       })
       .join(', ');
+  if (field.kind === 'merch_items' && Array.isArray(value)) return merchItemsLabel(value);
   if (Array.isArray(value)) return value.join(', ');
   if (field.kind === 'date') return formatDate(value!);
   if (field.kind === 'person') {
     const a = findApprover(approvers, value!);
-    return a ? `${approverLabel(a)} (${a.email})` : value!;
+    if (a) return `${approverLabel(a)} (${a.email})`;
+    // Someone not on the People list, typed as "Name <email>".
+    const p = involvedPerson(value, approvers);
+    return p ? (p.name ? `${p.name} (${p.email})` : p.email) : value!;
   }
   return value!;
 }
@@ -83,6 +96,9 @@ export function buildBrief(
   for (const s of sections)
     for (const f of s.fields)
       if (s.pieceIndex === undefined) lookup.set(f.id, { section: s, field: f });
+  // No longer asked; shown only on older requests that named these people.
+  const dates = sections.find((s) => s.id === 'dates');
+  if (dates) for (const f of TEAM_ASSIGNED_FIELDS) lookup.set(f.id, { section: dates, field: f });
 
   const row = (id: string, labelOverride?: string): BriefRow | null => {
     const hit = lookup.get(id);

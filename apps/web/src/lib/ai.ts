@@ -29,6 +29,7 @@ function fakeIntakeTurn(lastMessage: string): IntakeTurn {
     mode: null,
     answers: [],
     stillMissing: [],
+    question: null,
     ready: false,
   });
 }
@@ -51,6 +52,7 @@ export async function logAiCall(
         model: usage.model,
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
+        ...(usage.audioSeconds != null && { audioSeconds: usage.audioSeconds }),
       },
     });
 }

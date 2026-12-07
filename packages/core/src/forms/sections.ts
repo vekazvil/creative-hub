@@ -1,5 +1,14 @@
 import type { RequestMode } from '../enums';
-import type { FieldDef, FieldValue, RequestFormData, WorkType } from './types';
+import {
+  MERCH_GROUPS,
+  merchItemNamesOf,
+  type MerchGroup,
+  MERCH_ITEMS_FIELD,
+  merchItemNames,
+  merchMethodsFor,
+  merchSpecsFor,
+} from './merch';
+import type { FieldDef, FieldValue, FieldValues, RequestFormData, WorkType } from './types';
 import { getWorkType } from './work-types';
 
 export interface FormSection {
@@ -137,6 +146,17 @@ const updateFields: FieldDef[] = [
   },
 ];
 
+/**
+ * Who approves, owns and does the work. The creative team assigns these on its side after the
+ * request arrives, so the requester is never asked: they are not on the form or in the chat.
+ * The definitions stay so that requests sent before this still show the people named then.
+ */
+export const TEAM_ASSIGNED_FIELDS: FieldDef[] = [
+  { id: F.approver, label: 'Approver', kind: 'person', required: false },
+  { id: F.owner, label: 'Owner', kind: 'people', required: false },
+  { id: F.responsible, label: 'Responsible', kind: 'people', required: false },
+];
+
 function dateFields(type: WorkType): FieldDef[] {
   return [
     {
@@ -150,39 +170,12 @@ function dateFields(type: WorkType): FieldDef[] {
     { id: F.finalFiles, label: 'Final files', kind: 'date', required: true, half: true },
     { id: F.typeDate, label: type.dateLabel, kind: 'date', required: true, half: true },
     {
-      id: F.approver,
-      label: 'Approver',
-      kind: 'person',
-      required: true,
-      placeholder: 'Search approvers',
-      hint: 'Who signs it off. The list is kept on the Approvers page.',
-      half: true,
-    },
-    {
-      id: F.owner,
-      label: 'Owner',
-      kind: 'people',
-      required: true,
-      placeholder: 'Search people',
-      hint: 'Who owns the project. One or more people.',
-      half: true,
-    },
-    {
-      id: F.responsible,
-      label: 'Responsible',
-      kind: 'people',
-      required: true,
-      placeholder: 'Search people',
-      hint: 'Who does the work. One or more people.',
-      half: true,
-    },
-    {
       id: F.contact,
-      label: 'Point of contact',
+      label: 'Person involved',
       kind: 'person',
       required: true,
-      placeholder: 'Search people',
-      hint: 'Who the creative team asks when specs or files are missing.',
+      placeholder: 'Search people, or add someone new',
+      hint: 'Knows more about this request, or approves it. They get an email when it is sent, when a draft is ready and when it is approved.',
       half: true,
     },
     {
@@ -226,6 +219,49 @@ const fileFields: FieldDef[] = [
   },
 ];
 
+/** Whether a question is asked, given the other answers of the same form. */
+export function fieldShown(
+  field: FieldDef,
+  values: FieldValues,
+  merch: readonly MerchGroup[] = MERCH_GROUPS,
+): boolean {
+  const when = field.showWhen;
+  if (!when) return true;
+  const answer = values[when.field];
+  if ('spec' in when) return merchSpecsFor(merchItemNames(answer), merch).includes(when.spec);
+  const picked = Array.isArray(answer) ? answer : answer ? [answer] : [];
+  return picked.some((v) => when.anyOf.includes(v));
+}
+
+/**
+ * The questions as they stand for these answers: hidden ones left out, options that follow
+ * another answer filled in. Every form is built through this, so the form, the chat, the checks
+ * and the brief agree on what is asked.
+ */
+export function resolveFields(
+  fields: FieldDef[],
+  values: FieldValues = {},
+  /** The team's merch list as it travels with the request; the built-in list without one. */
+  merch: readonly MerchGroup[] = MERCH_GROUPS,
+): FieldDef[] {
+  return fields
+    .filter((f) => fieldShown(f, values, merch))
+    .map((f) => {
+      if (f.dynamicOptions === 'merch_methods')
+        return {
+          ...f,
+          options: merchMethodsFor(merchItemNames(values[MERCH_ITEMS_FIELD]), merch),
+        };
+      if (f.kind === 'merch_items')
+        return {
+          ...f,
+          options: merchItemNamesOf(merch),
+          itemGroups: merch.map((g) => ({ label: g.label, items: g.items.map((i) => i.name) })),
+        };
+      return f;
+    });
+}
+
 /** The sections of the form for one work type, in order. */
 export function buildSections(
   type: WorkType,
@@ -237,7 +273,7 @@ export function buildSections(
   const sections: FormSection[] = [
     {
       id: 'dates',
-      eyebrow: 'Dates and approval',
+      eyebrow: 'Dates and contact',
       title: 'When and who',
       intro: 'Real calendar dates only, counted in Texas working days.',
       fields: dateFields(type),
@@ -261,7 +297,7 @@ export function buildSections(
       ? 'Asked once for the whole campaign. Each piece gets its own short form below.'
       : 'Only the questions this kind of work needs.',
     ...(type.tip && { tip: type.tip }),
-    fields: type.fields,
+    fields: resolveFields(type.fields, data?.values, data?.merch),
   });
   if (isCampaign) {
     (data?.pieces ?? []).forEach((piece, i, all) => {
@@ -271,7 +307,7 @@ export function buildSections(
         id: `piece-${i}`,
         eyebrow: `Piece ${i + 1} of ${all.length} · ${pt.code}`,
         title: pt.name,
-        fields: pt.fields,
+        fields: resolveFields(pt.fields, piece.values, data?.merch),
         pieceIndex: i,
       });
     });

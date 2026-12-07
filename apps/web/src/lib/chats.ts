@@ -1,6 +1,11 @@
 import 'server-only';
 
-import { emptyIntakeState, formatReply, type IntakeState } from '@creative-hub/core';
+import {
+  emptyIntakeState,
+  formatReply,
+  merchCatalogSchema,
+  type IntakeState,
+} from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
@@ -18,6 +23,34 @@ export const intakeStateSchema = z.object({
     z.string(),
     z.object({ source: z.enum(['chat', 'ai']), note: z.string().optional() }),
   ),
+  // The open question with its tappable answers; chats saved before it existed have none.
+  ask: z
+    .object({
+      fieldId: z.string(),
+      label: z.string(),
+      kind: z.string(),
+      multi: z.boolean(),
+      why: z.string().optional(),
+      options: z.array(
+        z.object({
+          value: z.string(),
+          label: z.string(),
+          hint: z.string().optional(),
+          recommended: z.boolean().optional(),
+        }),
+      ),
+      usual: z
+        .object({
+          draftDays: z.number().nullable(),
+          finalDays: z.number(),
+          samples: z.number(),
+          label: z.string(),
+        })
+        .optional(),
+    })
+    .nullish(),
+  // The team's merch list as of the last turn (see `RequestFormData.merch`).
+  merch: merchCatalogSchema.optional(),
 });
 
 export function readIntakeState(raw: unknown): IntakeState {

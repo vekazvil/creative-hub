@@ -32,6 +32,8 @@ const schema = z.object({
   URGENT_APPROVERS: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().default('gpt-5.4-mini'),
+  /** Speech to text for the microphone buttons (chat, describe box, new request). */
+  OPENAI_TRANSCRIBE_MODEL: z.string().default('gpt-transcribe'),
 });
 
 function load() {

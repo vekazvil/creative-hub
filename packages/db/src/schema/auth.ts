@@ -11,6 +11,11 @@ export const users = pgTable('users', {
   email: text().notNull().unique(),
   emailVerified: boolean().notNull().default(false),
   image: text(),
+  /**
+   * "admin" sees everything and manages the lists (People, Merch items, feedback, accounts);
+   * "employee" sees their own work. Ours, not Better Auth's.
+   */
+  role: text().notNull().default('employee'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

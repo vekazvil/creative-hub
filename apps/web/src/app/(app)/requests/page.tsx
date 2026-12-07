@@ -1,4 +1,4 @@
-import { todayInTexas } from '@creative-hub/core';
+import { sortCards, todayInTexas } from '@creative-hub/core';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ActiveFilters, RequestFilterMenu } from '@/components/request/request-filters';
 import { listType, RequestCard } from '@/components/request/request-card';
 import { getBrands } from '@/lib/brands';
-import { freshTeamStatus } from '@/lib/jobs';
+import { freshSlackActivity, freshTeamStatus } from '@/lib/jobs';
 import { queryOwnRequests, sentRequestIds } from '@/lib/requests/data';
 import {
   activeFilterCount,
@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'My requests' };
 
-const cardGrid = 'mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
+const cardGrid = 'mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3';
 
 export default async function RequestsPage({
   searchParams,
@@ -37,7 +37,8 @@ export default async function RequestsPage({
   const today = todayInTexas();
 
   // Filtering, counting and paging all happen in the database.
-  await freshTeamStatus(await sentRequestIds(user.email));
+  const sent = await sentRequestIds(user.email);
+  await Promise.all([freshTeamStatus(sent), freshSlackActivity(sent)]);
   const [result, brands] = await Promise.all([
     queryOwnRequests(user.email, {
       tab,
@@ -105,7 +106,7 @@ export default async function RequestsPage({
               ? 'No requests yet'
               : filtering
                 ? 'No requests match these filters'
-                : `Nothing in ${current.label.toLowerCase()}`}
+                : `Nothing ${current.label.toLowerCase().startsWith('in ') ? '' : 'in '}${current.label.toLowerCase()}`}
           </p>
           <p className="mt-1 text-[15px] text-muted-foreground">
             {!hasAny
@@ -118,7 +119,7 @@ export default async function RequestsPage({
       ) : tab === 'active' ? (
         // Open requests as cards under their group. Groups follow the order the rows come in.
         <div className="mt-6 space-y-8">
-          {groupOpen(rows)
+          {groupOpen(sortCards(rows, today))
             .filter((g) => g.rows.length > 0)
             .map((g) => (
               <section key={g.id} aria-labelledby={`group-${g.id}`}>

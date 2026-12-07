@@ -2,6 +2,7 @@
 // (305 past project folders on Drive). Confirmed against Ana's PDF at gate 2.
 // Compact authoring format; normalized by `work-types.ts`.
 
+import { INK_METHODS, merchMethodsFor } from './merch';
 import type { RawWorkType } from './types';
 
 export const RAW_WORK_TYPES: RawWorkType[] = [
@@ -590,38 +591,100 @@ export const RAW_WORK_TYPES: RawWorkType[] = [
     products: false,
     budget: true,
     sampleTitle: 'BorderFest giveaway T-shirt',
+    tip: 'Pick the items first: the print methods and the size questions follow them.',
     fields: [
       {
-        label: 'Item and colours',
-        kind: 'text',
+        id: 'item_and_colours',
+        label: 'Item and colors',
+        kind: 'merch_items',
         req: true,
-        ph: 'e.g. T-shirt, black and white',
-        half: true,
+        hint: 'Pick one or more, and write the colors for each.',
+      },
+      {
+        label: 'Other',
+        kind: 'textarea',
+        ph: 'An item that is not on the list, or anything else about the item',
       },
       {
         label: 'Print method',
-        kind: 'choice',
+        kind: 'multi',
         req: true,
-        opts: ['Screen print', 'Embroidery', 'Direct to garment', 'Other'],
-        half: true,
+        opts: merchMethodsFor([]),
+        dynamicOptions: 'merch_methods',
+        hint: 'Only the methods that fit the items you picked.',
       },
-      { label: 'Number of ink colours', kind: 'number', req: true, ph: 'e.g. 2', half: true },
       {
-        label: 'Print-area size',
+        id: 'number_of_ink_colours',
+        label: 'Number of ink colors',
+        kind: 'number',
+        req: true,
+        ph: 'e.g. 2',
+        half: true,
+        showWhen: { field: 'print_method', anyOf: INK_METHODS },
+      },
+      {
+        id: 'print_area_size',
+        label: 'Print area size',
         kind: 'text',
         req: true,
-        ph: 'e.g. 12 × 14 in, front',
+        ph: 'Width × height, e.g. 12 × 14 in, front',
+        hint: 'It has to fit the vendor template.',
         half: true,
       },
       {
-        label: 'Sizes and quantities',
+        id: 'sizes_and_quantities',
+        label: 'Sizes and fit',
         kind: 'textarea',
         req: true,
-        ph: 'e.g. S 50, M 100, L 100, XL 50',
+        ph: 'Size run with quantities, and the fit, e.g. S 50, M 100, L 100, XL 50; unisex',
+        showWhen: { field: 'item_and_colours', spec: 'sizes' },
       },
-      { label: 'Vendor template', kind: 'file', req: true },
-      { label: 'Event', kind: 'text', ph: 'e.g. Hidalgo BorderFest', half: true },
-      { label: 'Co-brand rules', kind: 'text', ph: 'e.g. partner logo placement', half: true },
+      {
+        label: 'Capacity',
+        kind: 'text',
+        req: true,
+        ph: 'e.g. 11 oz or 15 oz',
+        half: true,
+        showWhen: { field: 'item_and_colours', spec: 'capacity' },
+      },
+      {
+        label: 'Dimensions',
+        kind: 'text',
+        req: true,
+        ph: 'e.g. mousepad 9 × 7.5 in, tote 15 × 16 in',
+        half: true,
+        showWhen: { field: 'item_and_colours', spec: 'dimensions' },
+      },
+      {
+        label: 'Material and quality',
+        kind: 'text',
+        req: true,
+        ph: 'e.g. 100% cotton, ceramic, recycled PET',
+        half: true,
+      },
+      { label: 'Quantity', kind: 'text', ph: 'How many of each item', half: true },
+      {
+        label: 'Vendor template',
+        kind: 'file',
+        req: true,
+        hint: 'The vendor’s template for the item, so design starts on the real print area.',
+      },
+      { label: 'Event', kind: 'text', ph: 'Name and date, e.g. Hidalgo BorderFest, Mar 14' },
+      {
+        label: 'Partner brand on the item',
+        kind: 'choice',
+        opts: ['No', 'Yes'],
+        half: true,
+      },
+      {
+        id: 'co_brand_rules',
+        label: 'Co-brand',
+        kind: 'text',
+        req: true,
+        ph: 'Which partner, and their logo rules',
+        half: true,
+        showWhen: { field: 'partner_brand_on_the_item', anyOf: ['Yes'] },
+      },
     ],
   },
   {
@@ -782,7 +845,10 @@ export const RAW_WORK_TYPES: RawWorkType[] = [
         half: true,
       },
       {
-        label: 'Owner after launch',
+        // Was "Owner after launch": the chat must not ask who owns anything, and this is about
+        // upkeep, not the project's owner. The id keeps answers already stored readable.
+        id: 'owner_after_launch',
+        label: 'Who maintains it after launch',
         kind: 'text',
         req: true,
         ph: 'Who keeps it running',

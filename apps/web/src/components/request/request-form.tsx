@@ -24,6 +24,7 @@ import {
   type Brand,
   type SkuProduct,
   type FieldSource,
+  type FormAssistChange,
   type FieldValue,
   type FormSection,
   type RequestFormData,
@@ -55,6 +56,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import { ApproversContext, BrandsContext, FieldControl } from './field-controls';
+import { FormAssistant, type FormAssistProps } from './form-assistant';
 import { SkuCatalogContext } from './products-picker';
 import { Stepper } from './stepper';
 import { REQUEST_STEPS, type Step } from './steps';
@@ -82,6 +84,8 @@ interface Props {
   /** Replaces the requester field's hint, e.g. on a public link where there is no account. */
   requesterHint?: string;
   uploadUrl?: string;
+  /** The assistant on top of the form (talk or type to fill it); absent where it can't run. */
+  assist?: FormAssistProps;
 }
 
 const fieldAnchor = (sectionId: string, fieldId: string) => `f-${sectionId}-${fieldId}`;
@@ -103,6 +107,7 @@ export function RequestForm({
   changeTypeHref = '/requests/new',
   requesterHint,
   uploadUrl,
+  assist,
 }: Props) {
   const router = useRouter();
   // The agent fills the dates itself when both are still empty; the requester checks them
@@ -226,6 +231,29 @@ export function RequestForm({
 
   const missingSet = new Set(missing.map((m) => `${m.sectionId}:${m.fieldId}`));
 
+  // What the assistant filled. A field the requester is typing in, or answered by hand while the
+  // assistant was thinking, stays as it is.
+  const applyAssist = (changes: Record<string, FormAssistChange>, sent: RequestFormData) =>
+    setData((d) => {
+      const focused = document.activeElement?.closest<HTMLElement>('[data-field]')?.dataset.field;
+      const values = { ...d.values };
+      const meta = { ...d.meta };
+      for (const [id, change] of Object.entries(changes)) {
+        if (id === focused) continue;
+        const typedMeanwhile =
+          JSON.stringify(d.values[id] ?? null) !== JSON.stringify(sent.values[id] ?? null) &&
+          !d.meta?.[id];
+        if (typedMeanwhile) continue;
+        values[id] = change.value;
+        meta[id] = change.meta;
+      }
+      return { ...d, values, meta };
+    });
+  const topSection = (fieldId: string) =>
+    sections.find((s) => s.pieceIndex === undefined && s.fields.some((f) => f.id === fieldId));
+  const labelOf = (fieldId: string) =>
+    topSection(fieldId)?.fields.find((f) => f.id === fieldId)?.label;
+
   // The request's brand and co-brands preselect the brands in the products picker.
   const brandCode = data.values[F.brand];
   const coBrands = data.values[F.coBrands];
@@ -284,6 +312,22 @@ export function RequestForm({
 
             <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
               <div className="space-y-6">
+                {assist && (
+                  <FormAssistant
+                    {...assist}
+                    send={async (text) => {
+                      const sent = data;
+                      const res = await assist.send(text, { values: sent.values, meta: sent.meta });
+                      if (res.ok) applyAssist(res.changes, sent);
+                      return res;
+                    }}
+                    labelOf={labelOf}
+                    onGoTo={(fieldId) => {
+                      const s = topSection(fieldId);
+                      if (s) goToField(s.id, fieldId);
+                    }}
+                  />
+                )}
                 <p className="text-sm text-muted-foreground">
                   Questions marked <span className="text-destructive">*</span> are required.
                 </p>
@@ -557,6 +601,7 @@ function SectionCard({
                     <motion.div
                       key={field.id}
                       id={id}
+                      data-field={section.pieceIndex === undefined ? field.id : undefined}
                       layout
                       initial={{ opacity: 0, scale: 0.98 }}
                       animate={{ opacity: 1, scale: 1 }}

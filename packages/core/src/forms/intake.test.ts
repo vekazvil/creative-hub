@@ -2,14 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyIntakeTurn,
+  askOrder,
+  chatFields,
   chatTitle,
   emptyIntakeState,
   formatReply,
   intakeInstructions,
+  intakeQuestion,
+  languageSample,
   summarizeIntake,
   type IntakeTurn,
 } from './intake';
 import { TEST_BRANDS } from '../testing/brands';
+import { buildBrief } from './brief';
+import { buildSections } from './sections';
+import { intakeGuide } from './intake-guides';
+import { getWorkType, orderedWorkTypes } from './work-types';
 
 const turn = (t: Partial<IntakeTurn>): IntakeTurn => ({
   reply: '',
@@ -17,6 +25,7 @@ const turn = (t: Partial<IntakeTurn>): IntakeTurn => ({
   mode: null,
   answers: [],
   stillMissing: [],
+  question: null,
   ready: false,
   ...t,
 });
@@ -131,44 +140,24 @@ describe('brands in the chat', () => {
     expect(brandTurn('99').unknownBrands).toEqual([]);
   });
 
-  it('keeps the owners and responsible people that are on the list', () => {
-    const people = [
-      { email: 'ana@vilore.com', name: 'Ana Ruiz', active: true },
-      { email: 'nabor@vilore.com', name: 'Nabor Etienne', active: true },
-      { email: 'old@vilore.com', name: 'Old Hand', active: false },
-    ];
+  it('never takes the approver, owner or responsible from the chat', () => {
+    const people = [{ email: 'ana@vilore.com', name: 'Ana Ruiz', active: true }];
     const { state, rejected } = applyIntakeTurn(
       emptyIntakeState(),
       turn({
         workType: 'event',
-        answers: [
-          { fieldId: 'owner', values: ['Ana Ruiz'], source: 'chat', note: null },
-          {
-            fieldId: 'responsible',
-            values: ['nabor@vilore.com, Ana Ruiz', 'Somebody Else', 'ana@vilore.com'],
-            source: 'chat',
-            note: null,
-          },
-        ],
+        answers: ['approver', 'owner', 'responsible'].map((fieldId) => ({
+          fieldId,
+          values: ['Ana Ruiz'],
+          source: 'chat' as const,
+          note: null,
+        })),
       }),
       TEST_BRANDS,
       people,
     );
-    expect(state.values.owner).toEqual(['ana@vilore.com']);
-    expect(state.values.responsible).toEqual(['nabor@vilore.com', 'ana@vilore.com']);
-    expect(rejected).toEqual([]);
-
-    const none = applyIntakeTurn(
-      emptyIntakeState(),
-      turn({
-        workType: 'event',
-        answers: [{ fieldId: 'owner', values: ['Old Hand'], source: 'chat', note: null }],
-      }),
-      TEST_BRANDS,
-      people,
-    );
-    expect(none.state.values.owner).toBeUndefined();
-    expect(none.rejected).toEqual(['owner']);
+    expect(rejected).toEqual(['approver', 'owner', 'responsible']);
+    expect(state.values).toEqual({});
   });
 
   it('lists brands with their other names in the instructions', () => {
@@ -190,6 +179,209 @@ describe('intakeInstructions', () => {
     );
     expect(withType).toContain('- event_name (text, required): Event name');
     expect(withType).toContain('Today is 2026-11-05');
+  });
+});
+
+describe('what the chat asks', () => {
+  const video = { ...emptyIntakeState(), workType: 'video' };
+  const sections = () => buildSections(getWorkType('video')!, 'new');
+
+  it('leaves the people the creative team assigns out of the chat and the required questions', () => {
+    const ids = chatFields(sections()).map((f) => f.id);
+    expect(ids).toContain('point_of_contact');
+    expect(ids).not.toContain('approver');
+    expect(ids).not.toContain('owner');
+    expect(ids).not.toContain('responsible');
+    const text = intakeInstructions(video, '2026-11-05', 'Lucia', TEST_BRANDS);
+    expect(text).not.toMatch(/^- (approver|owner|responsible) \(/m);
+    expect(text).toContain('Never ask who approves the work');
+  });
+
+  it('keeps them off the form too, yet still shows them on requests sent before', () => {
+    const ids = sections().flatMap((s) => s.fields.map((f) => f.id));
+    expect(ids).not.toContain('approver');
+    expect(ids).not.toContain('owner');
+    expect(ids).not.toContain('responsible');
+    const people = [{ email: 'ana@vilore.com', name: 'Ana Ruiz', active: true }];
+    const labels = (values: Record<string, string | string[]>) =>
+      buildBrief(getWorkType('video')!, 'new', { values }, 'Lucia', TEST_BRANDS, people)
+        .flatMap((s) => s.rows)
+        .map((r) => r.label);
+    expect(labels({})).not.toContain('Owner');
+    expect(labels({ owner: ['ana@vilore.com'] })).toContain('Owner');
+  });
+
+  it('asks what decides the brief first: brand, the type questions, then dates and wording', () => {
+    const order = askOrder(sections()).map((f) => f.id);
+    expect(order.slice(0, 3)).toEqual(['brand', 'purpose_and_channels', 'durations']);
+    expect(order.indexOf('aspect_ratios')).toBeLessThan(order.indexOf('final_files'));
+    expect(order.indexOf('final_files')).toBeLessThan(order.indexOf('objective'));
+    expect(order.at(-1)).toBe('title');
+    const text = intakeInstructions(
+      { ...video, values: { brand: ['01'] } },
+      '2026-11-05',
+      'Lucia',
+      TEST_BRANDS,
+    );
+    expect(text).toContain('most important first): purpose_and_channels, durations');
+    expect(text).toContain('Ask first where it will run');
+  });
+
+  it('passes past projects on to the model', () => {
+    const text = intakeInstructions(video, '2026-11-05', 'Lucia', TEST_BRANDS, [], [], {
+      pastProjects: ['2025-06 · La Costeña · Recap video. Brief: 16:9 and 9:16'],
+      languageSample: 'Necesito un video para La Costeña',
+    });
+    expect(text).toContain('wrote themselves: "Necesito un video para La Costeña"');
+    expect(text).toContain('- 2025-06 · La Costeña · Recap video. Brief: 16:9 and 9:16');
+  });
+
+  it('shows every option of a choice question and keeps what the model recommends', () => {
+    const q = intakeQuestion(
+      video,
+      {
+        fieldId: 'aspect_ratios',
+        why: 'That decides the edit.',
+        options: [
+          { value: '9:16', hint: 'Reels and Stories', recommended: true },
+          { value: '21:9', hint: null, recommended: true },
+        ],
+      },
+      { brands: TEST_BRANDS },
+    );
+    expect(q).toMatchObject({
+      fieldId: 'aspect_ratios',
+      multi: true,
+      why: 'That decides the edit.',
+    });
+    expect(q!.options.map((o) => o.value)).toEqual(['16:9', '9:16', '1:1', '4:5']);
+    expect(q!.options[1]).toEqual({
+      value: '9:16',
+      label: '9:16',
+      hint: 'Reels and Stories',
+      recommended: true,
+    });
+  });
+
+  it('drops a question about a field that is answered, unknown or assigned by the team', () => {
+    const ctx = { brands: TEST_BRANDS };
+    const ask = (fieldId: string, state = video) =>
+      intakeQuestion(state, { fieldId, why: null, options: [] }, ctx);
+    expect(ask('owner')).toBeNull();
+    expect(ask('nope')).toBeNull();
+    expect(ask('music', { ...video, values: { music: 'Stock' } })).toBeNull();
+    expect(ask('music')).not.toBeNull();
+  });
+
+  it('takes dates from the system and free answers from the model', () => {
+    const dates = intakeQuestion(
+      video,
+      {
+        fieldId: 'final_files',
+        why: null,
+        options: [{ value: '2026-01-01', hint: null, recommended: true }],
+      },
+      {
+        brands: TEST_BRANDS,
+        dates: { final_files: [{ date: '2026-12-18', hint: 'Usual pace' }] },
+        usual: { draftDays: 6, finalDays: 12, samples: 14, label: 'video' },
+      },
+    );
+    expect(dates!.options).toEqual([
+      {
+        value: 'Fri, Dec 18, 2026',
+        label: 'Fri, Dec 18, 2026',
+        hint: 'Usual pace',
+        recommended: true,
+      },
+    ]);
+    expect(dates!.usual?.finalDays).toBe(12);
+
+    const text = intakeQuestion(
+      video,
+      {
+        fieldId: 'purpose_and_channels',
+        why: null,
+        options: [
+          { value: 'Paid social', hint: null, recommended: false },
+          { value: 'paid social', hint: null, recommended: false },
+          { value: 'In store screens', hint: null, recommended: false },
+        ],
+      },
+      { brands: TEST_BRANDS },
+    );
+    expect(text!.options.map((o) => o.value)).toEqual(['Paid social', 'In store screens']);
+  });
+
+  it('takes the language from what the requester wrote, not from tapped options', () => {
+    const user = (content: string) => ({ role: 'user' as const, content });
+    expect(
+      languageSample([
+        user('Necesito un video para La Costeña'),
+        { role: 'assistant', content: '¿Dónde se va a usar?' },
+        user('Paid social'),
+        user('16:9, 9:16'),
+      ]),
+    ).toBe('Necesito un video para La Costeña');
+    expect(languageSample([user('Video'), user('Now I would rather write in English')])).toBe(
+      'Now I would rather write in English',
+    );
+    expect(languageSample([user('Sell sheet')])).toBe('Sell sheet');
+    expect(languageSample([])).toBeUndefined();
+  });
+
+  it('offers the last versions from the board for an update, never a link from the model', () => {
+    const update = { ...emptyIntakeState(), workType: 'sell', mode: 'update' as const };
+    const q = intakeQuestion(
+      update,
+      {
+        fieldId: 'current_file',
+        why: null,
+        options: [{ value: 'https://made-up.example/file', hint: null, recommended: true }],
+      },
+      {
+        brands: TEST_BRANDS,
+        files: [
+          { title: 'Crispy Jalapeños sell sheet', url: 'https://drive.example/a', hint: '2026-09' },
+        ],
+      },
+    );
+    expect(q!.options).toEqual([
+      {
+        value: 'https://drive.example/a',
+        label: 'Crispy Jalapeños sell sheet',
+        hint: '2026-09',
+        recommended: true,
+      },
+    ]);
+    expect(
+      intakeQuestion(
+        update,
+        { fieldId: 'current_file', why: null, options: [] },
+        { brands: TEST_BRANDS },
+      )!.options,
+    ).toEqual([]);
+  });
+
+  it('has a guide for every work type', () => {
+    for (const t of orderedWorkTypes()) expect(intakeGuide(t.id).length, t.id).toBeGreaterThan(0);
+  });
+
+  it('offers work types while the type is not known', () => {
+    const q = intakeQuestion(
+      emptyIntakeState(),
+      {
+        fieldId: 'work_type',
+        why: null,
+        options: [
+          { value: 'video', hint: null, recommended: false },
+          { value: 'Social media', hint: null, recommended: false },
+          { value: 'Hologram', hint: null, recommended: false },
+        ],
+      },
+      { brands: TEST_BRANDS },
+    );
+    expect(q!.options.map((o) => o.value)).toEqual(['Video or animation', 'Social media']);
   });
 });
 

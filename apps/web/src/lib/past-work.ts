@@ -4,18 +4,26 @@ import {
   classifyPastWork,
   CUSTOM_TYPE_ID,
   getWorkType,
+  pastProjectLine,
+  pastWorkFactsLine,
   pastWorkTitle,
   timingFromPast,
   type RequestFormData,
   type TypeTiming,
   type WorkType,
 } from '@creative-hub/core';
-import { PAST_WORK_STALE_MS, pastWorkSyncedAt, syncPastWork } from '@creative-hub/jobs';
+import {
+  extractPastWorkFacts,
+  PAST_WORK_STALE_MS,
+  pastWorkSyncedAt,
+  syncPastWork,
+} from '@creative-hub/jobs';
 import { schema } from '@creative-hub/db';
-import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { after } from 'next/server';
 import { cache } from 'react';
 
+import { getAiClient, logAiCall } from './ai';
 import { getDb } from './db';
 import { env } from './env';
 
@@ -23,18 +31,27 @@ const { pastWork, requests } = schema;
 
 /**
  * Refreshes the copy of the team's board after the response when it is older than 6 hours, so
- * Monday is only read while people use the page, and the page never waits for it.
+ * Monday is only read while people use the page, and the page never waits for it. Then AI reads
+ * the specs out of a batch of briefs it has not read yet (see `extractPastWorkFacts`): a new
+ * database catches up over a number of page views, after that only changed briefs are read.
  */
 export async function freshPastWork() {
   const boardId = env().MONDAY_HISTORY_BOARD_ID;
   if (!boardId || !process.env.MONDAY_API_TOKEN) return;
   const syncedAt = await pastWorkSyncedAt(getDb());
-  if (syncedAt && Date.now() - syncedAt.getTime() < PAST_WORK_STALE_MS) return;
+  const stale = !syncedAt || Date.now() - syncedAt.getTime() >= PAST_WORK_STALE_MS;
   after(async () => {
     try {
-      await syncPastWork(getDb(), boardId);
+      if (stale) await syncPastWork(getDb(), boardId);
     } catch (error) {
       console.error('past work sync failed', error);
+    }
+    try {
+      await extractPastWorkFacts(getDb(), getAiClient(), {
+        onUsage: (usage) => logAiCall(usage, 'system', 'past_work_facts').catch(() => {}),
+      });
+    } catch (error) {
+      console.error('past work facts failed', error);
     }
   });
 }
@@ -87,6 +104,69 @@ export async function findPastWork(typeId: string, brandCode?: string, limit = 6
     };
   });
   return { cards, total: total?.n ?? 0 };
+}
+
+/**
+ * Past projects of this type as lines for the chat, so it can say what was done last time: the
+ * requester's brands first, then projects that have a brief, newest first. Empty when the board
+ * copy has none (or was never read).
+ */
+export async function pastProjectsForChat(
+  typeId: string,
+  brandCodes: readonly string[],
+  limit = 3,
+): Promise<{ lines: string[]; files: { title: string; url: string; hint?: string }[] }> {
+  const rows = await getDb()
+    .select()
+    .from(pastWork)
+    .where(eq(pastWork.workType, typeId))
+    .orderBy(
+      ...(brandCodes.length
+        ? [desc(sql`coalesce(${inArray(pastWork.brandCode, [...brandCodes])}, false)`)]
+        : []),
+      desc(sql`${pastWork.brief} is not null`),
+      sql`coalesce(${pastWork.finalDeadline}::timestamptz, ${pastWork.mondayCreatedAt}) desc nulls last`,
+    )
+    // A few more than the chat reads, to find ones that have files or specs.
+    .limit(limit + 9);
+  // The newest ones, but always one whose brief gave shapes, sizes or lengths when there is
+  // one: most briefs do not, and those specs are what the chat can offer as "same as last time".
+  const hasSpecs = (r: (typeof rows)[number]) =>
+    !!(r.facts?.formats?.length || r.facts?.lengths?.length);
+  const picked = rows.slice(0, limit);
+  const withSpecs = rows.slice(limit).find(hasSpecs);
+  if (withSpecs && picked.length === limit && !picked.some(hasSpecs)) picked[limit - 1] = withSpecs;
+  const dateOf = (r: (typeof rows)[number]) =>
+    r.finalDeadline ?? r.mondayCreatedAt?.toISOString().slice(0, 10) ?? null;
+  const urlOf = (r: (typeof rows)[number]) => r.deliverableUrl ?? r.driveUrl;
+  return {
+    lines: picked.map((r) =>
+      pastProjectLine({
+        name: r.name,
+        brandLabel: r.brandLabel,
+        date: dateOf(r),
+        draftDue: r.draftDue,
+        finalDeadline: r.finalDeadline,
+        brief: r.brief,
+        url: urlOf(r),
+        facts: pastWorkFactsLine(r.facts),
+      }),
+    ),
+    // "The last version" only makes sense for the requester's own brand.
+    files: rows
+      .filter((r) => urlOf(r) && r.brandCode && brandCodes.includes(r.brandCode))
+      .slice(0, 3)
+      .map((r) => {
+        const date = dateOf(r);
+        return {
+          title: pastWorkTitle(r.name),
+          url: urlOf(r)!,
+          hint: [date?.slice(0, 7), r.deliverableUrl ? 'final files' : 'working folder']
+            .filter(Boolean)
+            .join(' · '),
+        };
+      }),
+  };
 }
 
 /**

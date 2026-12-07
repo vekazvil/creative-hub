@@ -10,13 +10,15 @@ import { PUBLIC_STEPS } from '@/components/request/steps';
 import { Button } from '@/components/ui/button';
 import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
+import { formAssistAvailable, formAssistHistory, publicAssistOwner } from '@/lib/form-assist';
+import { withMerchCatalog } from '@/lib/merch-catalog';
 import { freshPastWork, getTimingFor } from '@/lib/past-work';
 import { freshSkus, getSkuProducts } from '@/lib/skus';
 import { getActiveLink } from '@/lib/public-links';
 import { env } from '@/lib/env';
 import { getPublicRequest, getRequestPlaces, PUBLIC_SENDER_NAME } from '@/lib/requests/data';
 
-import { savePublicDraft } from '../../actions';
+import { assistPublicForm, savePublicDraft } from '../../actions';
 
 export const metadata: Metadata = { title: 'Request' };
 
@@ -41,7 +43,7 @@ export default async function PublicRequestPage({
         type={type}
         timing={await getTimingFor(type, data)}
         mode={mode}
-        initial={data}
+        initial={await withMerchCatalog(id, type.id, data)}
         requester={PUBLIC_SENDER_NAME}
         requesterHint="Sent through a shared link. The person who shared it gets your request."
         brands={await getBrands()}
@@ -52,6 +54,15 @@ export default async function PublicRequestPage({
         stepIndex={2}
         reviewHref={`${base}/r/${id}/review`}
         changeTypeHref={`${base}/${path}`}
+        assist={
+          formAssistAvailable(type)
+            ? {
+                send: assistPublicForm.bind(null, token, id),
+                voiceEndpoint: `/api/voice?token=${encodeURIComponent(token)}&request=${id}`,
+                ...(await formAssistHistory(id, publicAssistOwner(id))),
+              }
+            : undefined
+        }
       />
     );
   }

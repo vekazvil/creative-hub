@@ -1,16 +1,10 @@
 'use server';
 
 import {
-  applyIntakeTurn,
   CHAT_HISTORY_WINDOW,
   chatTitle,
   emptyIntakeState,
-  formatReply,
   getWorkType,
-  intakeInstructions,
-  intakeTurnSchema,
-  todayInTexas,
-  unknownBrandNote,
   type IntakeState,
 } from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
@@ -18,11 +12,9 @@ import { and, eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
-import { getAiClient, logAiCall } from '@/lib/ai';
-import { getApprovers } from '@/lib/approvers';
-import { getBrands, suggestBrandName } from '@/lib/brands';
 import { getOwnChat } from '@/lib/chats';
 import { getDb } from '@/lib/db';
+import { runIntakeTurn } from '@/lib/intake-turn';
 import { emptyFormData } from '@/lib/requests/data';
 import { requireSession } from '@/lib/session';
 
@@ -68,52 +60,16 @@ export async function sendChatMessage(
 
   // The model reads the recent messages; everything answered so far travels in the state.
   const msgs = [...history, { role: 'user' as const, content }].slice(-CHAT_HISTORY_WINDOW);
-  const ai = getAiClient();
-  const today = todayInTexas();
-  const [brands, approvers] = await Promise.all([getBrands(), getApprovers()]);
-  const unknownBrands = new Set<string>();
-
   let reply: string;
   let ready: boolean;
+  let demo: boolean;
   try {
-    const ask = async (s: IntakeState, notes: string[] = []) => {
-      const res = await ai.structured({
-        name: 'intake_turn',
-        instructions: intakeInstructions(s, today, user.name, brands, notes, approvers),
-        messages: msgs,
-        schema: intakeTurnSchema,
-      });
-      if (!ai.isFake) await logAiCall(res.usage, user.email, 'intake');
-      return res.data;
-    };
-    const apply = (t: Awaited<ReturnType<typeof ask>>) => {
-      const res = applyIntakeTurn(state, t, brands, approvers);
-      res.unknownBrands.forEach((b) => unknownBrands.add(b));
-      return res.state;
-    };
-
-    let turn = await ask(state);
-    const typeBefore = state.workType;
-    state = apply(turn);
-    // The type became clear in this turn: ask again with its fields, so nothing said so far is lost.
-    if (!typeBefore && state.workType && !ai.isFake) {
-      turn = await ask(state);
-      state = apply(turn);
-    }
-    // A brand name we don't know: ask once more so the reply says so instead of pretending.
-    if (unknownBrands.size && !ai.isFake) {
-      turn = await ask(state, [...unknownBrands].map(unknownBrandNote));
-      state = applyIntakeTurn(state, turn, brands, approvers).state;
-    }
-    reply = formatReply(turn.reply);
-    ready = turn.ready;
+    const turn = await runIntakeTurn({ state, messages: msgs, user });
+    ({ state, reply, ready, demo } = turn);
   } catch (err) {
     console.error('sendChatMessage failed', err);
     return { ok: false, error: 'The assistant didn’t answer. Try again in a moment.' };
   }
-
-  // It waits for an admin; the field stays empty until then.
-  await Promise.all([...unknownBrands].map((b) => suggestBrandName(b, user.email)));
 
   const title = chatTitle(state, firstMessage);
   const id = await getDb().transaction(async (tx) => {
@@ -141,7 +97,7 @@ export async function sendChatMessage(
     return id;
   });
 
-  return { ok: true, chatId: id, title, reply, state, ready, demo: ai.isFake };
+  return { ok: true, chatId: id, title, reply, state, ready, demo };
 }
 
 /**

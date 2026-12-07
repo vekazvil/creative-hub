@@ -50,8 +50,8 @@ export const PM_SKILLS: PmSkill[] = [
     id: 'approvals',
     name: 'Approvals and stakeholders',
     check:
-      'Who reviews and signs off besides the approver: sales, legal, regulatory, the retailer or a partner brand. How many review rounds.',
-    ask: 'Ask when the work goes to a retailer, a partner or an outside audience and only one approver is named.',
+      'Who outside the creative team has to see it before it goes out: sales, legal, regulatory, the retailer or a partner brand. How many review rounds. Never who approves, owns or does the work inside the creative team: the team assigns that itself.',
+    ask: 'Ask when the work goes to a retailer, a partner or an outside audience and the brief names nobody outside the team who must see it first.',
   },
   {
     id: 'claims',

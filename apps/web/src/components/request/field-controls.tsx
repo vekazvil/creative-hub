@@ -6,6 +6,12 @@ import {
   brandLabel,
   findApprover,
   findBrand,
+  involvedPerson,
+  isEmail,
+  MERCH_GROUPS,
+  personValue,
+  merchItemEntry,
+  parseMerchItem,
   projectBrandCode,
   searchApprovers,
   searchBrands,
@@ -15,7 +21,7 @@ import {
   type FieldValue,
   type UploadedFileRef,
 } from '@creative-hub/core';
-import { Check, ChevronsUpDown, FileText, Upload, X } from 'lucide-react';
+import { Check, ChevronsUpDown, FileText, Plus, Upload, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { createContext, use, useEffect, useId, useMemo, useRef, useState } from 'react';
 
@@ -61,6 +67,8 @@ export function FieldControl(props: ControlProps) {
       return <PeoplePicker {...props} />;
     case 'products':
       return <ProductsPicker {...props} />;
+    case 'merch_items':
+      return <MerchItems {...props} />;
     case 'file':
       return <FilePicker {...props} />;
     case 'auto':
@@ -142,12 +150,15 @@ function Choice({ id, field, value, onChange }: ControlProps) {
 
 /** Several options: chips with a check mark. */
 function Multi({ id, field, value, onChange }: ControlProps) {
-  const selected = Array.isArray(value) ? value : [];
+  const selected = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : [];
   const toggle = (opt: string) =>
     onChange(selected.includes(opt) ? selected.filter((s) => s !== opt) : [...selected, opt]);
+  // Options can follow another answer (print methods follow the merch items): a pick that no
+  // longer fits stays visible so it can be taken off.
+  const options = [...field.options!, ...selected.filter((s) => !field.options!.includes(s))];
   return (
     <div role="group" aria-labelledby={`${id}-label`} className="flex flex-wrap gap-2">
-      {field.options!.map((opt) => {
+      {options.map((opt) => {
         const on = selected.includes(opt);
         return (
           <button
@@ -174,6 +185,88 @@ function Multi({ id, field, value, onChange }: ControlProps) {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Merch items: chips grouped like the list (Apparel, Bags…), several allowed, and the colours of
+ * each picked item on its own line. Stored as "T-shirt|black, white".
+ */
+function MerchItems({ id, field, value, onChange }: ControlProps) {
+  // The team's list as it came with the request; the built-in one for a form without it.
+  const groups =
+    field.itemGroups ??
+    MERCH_GROUPS.map((g) => ({ label: g.label, items: g.items.map((i) => i.name) }));
+  // An answer typed before the list existed is kept and shown above the chips.
+  const legacy = typeof value === 'string' ? value : '';
+  const entries = Array.isArray(value) ? value.map(parseMerchItem) : [];
+  const picked = new Map(entries.map((e) => [e.item, e.colors]));
+  const save = (next: Map<string, string>) =>
+    onChange([...next].map(([item, colors]) => merchItemEntry(item, colors)));
+  const toggle = (item: string) => {
+    const next = new Map(picked);
+    if (next.has(item)) next.delete(item);
+    else next.set(item, '');
+    save(next);
+  };
+  return (
+    <div className="space-y-4">
+      {legacy && (
+        <p className="rounded-xl bg-muted px-4 py-3 text-[15px] text-muted-foreground">
+          Written before the list: {legacy}
+        </p>
+      )}
+      <div role="group" aria-labelledby={`${id}-label`} className="space-y-3">
+        {groups.map((group) => (
+          <div key={group.label}>
+            <p className="mb-1.5 text-[13px] font-medium text-muted-foreground">{group.label}</p>
+            <div className="flex flex-wrap gap-2">
+              {group.items.map((name) => {
+                const on = picked.has(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    onClick={() => toggle(name)}
+                    className={cn(
+                      'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[14px] transition-all duration-200 ease-(--ease-apple) focus-visible:ring-4 focus-visible:ring-ring/25 focus-visible:outline-none active:scale-[0.97]',
+                      on
+                        ? 'border-primary/40 bg-accent text-accent-foreground'
+                        : 'border-input bg-background hover:border-foreground/30',
+                    )}
+                  >
+                    {on && <Check className="size-3.5 shrink-0" strokeWidth={2.5} />}
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+      {picked.size > 0 && (
+        <div className="space-y-2">
+          {[...picked].map(([item, colors]) => (
+            <label key={item} className="flex items-center gap-3">
+              <span className="w-28 shrink-0 truncate text-[15px] font-medium">{item}</span>
+              <input
+                value={colors}
+                onChange={(e) => {
+                  const next = new Map(picked);
+                  next.set(item, e.target.value.replace(/\|/g, '/'));
+                  save(next);
+                }}
+                placeholder="Colors, e.g. black, white"
+                aria-label={`Colors for ${item}`}
+                className={cn(inputBase, 'h-10')}
+              />
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -339,6 +432,9 @@ function ApproverPicker({ id, field, value, onChange, invalid }: ControlProps) {
   const approvers = use(ApproversContext);
   const email = typeof value === 'string' ? value : '';
   const selected = email ? findApprover(approvers, email) : undefined;
+  // Someone not on the People list, added by name and email ("Name <email>").
+  const typed = !selected ? involvedPerson(email) : null;
+  const [adding, setAdding] = useState<{ name: string; email: string } | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -362,7 +458,59 @@ function ApproverPicker({ id, field, value, onChange, invalid }: ControlProps) {
   };
 
   // An old answer typed by hand, or someone since removed, still shows until it is replaced.
-  const shown = selected ? approverLabel(selected) : email;
+  const shown = selected
+    ? approverLabel(selected)
+    : typed
+      ? `${typed.name ? `${typed.name} · ` : ''}${typed.email} (not on the list)`
+      : email;
+
+  if (adding) {
+    const ok = adding.name.trim() && isEmail(adding.email);
+    const save = () => {
+      if (!ok) return;
+      onChange(personValue(adding.name, adding.email));
+      setAdding(null);
+    };
+    return (
+      <div className="space-y-2 rounded-2xl border border-border p-3">
+        <input
+          id={id}
+          autoFocus
+          value={adding.name}
+          onChange={(e) => setAdding({ ...adding, name: e.target.value })}
+          placeholder="Name"
+          aria-label="Name of the person involved"
+          className={cn(inputBase, 'h-11')}
+        />
+        <input
+          type="email"
+          value={adding.email}
+          onChange={(e) => setAdding({ ...adding, email: e.target.value })}
+          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), save())}
+          placeholder="Email, so they can be reached"
+          aria-label="Email of the person involved"
+          className={cn(inputBase, 'h-11')}
+        />
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setAdding(null)}
+            className="h-9 rounded-full px-4 text-[14px] text-muted-foreground hover:text-foreground"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={!ok}
+            onClick={save}
+            className="h-9 rounded-full bg-primary px-4 text-[14px] text-primary-foreground transition-opacity disabled:opacity-40"
+          >
+            Add
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div ref={wrap} className="relative">
@@ -373,7 +521,7 @@ function ApproverPicker({ id, field, value, onChange, invalid }: ControlProps) {
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
-        aria-invalid={invalid || (!!email && !selected?.active) || undefined}
+        aria-invalid={invalid || (!!email && !selected?.active && !typed) || undefined}
         value={open ? query : shown}
         placeholder={field.placeholder}
         onFocus={() => {
@@ -403,9 +551,9 @@ function ApproverPicker({ id, field, value, onChange, invalid }: ControlProps) {
         className={cn(inputBase, 'h-12 pr-10')}
       />
       <ChevronsUpDown className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-      {!open && email && !selected?.active && (
+      {!open && email && !selected?.active && !typed && (
         <p className="mt-1.5 text-[13px] text-destructive">
-          Not on the approvers list. Pick someone from the list.
+          Not on the People list. Pick someone, or add them with their email.
         </p>
       )}
       {open && (
@@ -418,11 +566,7 @@ function ApproverPicker({ id, field, value, onChange, invalid }: ControlProps) {
           className="absolute z-20 mt-2 max-h-72 w-full overflow-auto rounded-2xl border border-border bg-popover p-1.5 shadow-(--shadow-float)"
         >
           {options.length === 0 && (
-            <li className="px-3 py-2.5 text-[15px] text-muted-foreground">
-              {approvers.some((a) => a.active)
-                ? 'Nobody matches. Approvers are added on the Approvers page.'
-                : 'No approvers yet. Add them on the Approvers page.'}
-            </li>
+            <li className="px-3 py-2.5 text-[15px] text-muted-foreground">Nobody matches.</li>
           )}
           {options.map((a, i) => (
             <li
@@ -450,6 +594,22 @@ function ApproverPicker({ id, field, value, onChange, invalid }: ControlProps) {
               {a.email === selected?.email && <Check className="size-4 shrink-0 text-primary" />}
             </li>
           ))}
+          <li
+            role="option"
+            aria-selected={false}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setOpen(false);
+              setAdding({
+                name: isEmail(query) ? '' : query.trim(),
+                email: isEmail(query) ? query.trim() : '',
+              });
+            }}
+            className="mt-1 flex cursor-pointer items-center gap-2 rounded-xl border-t border-border px-3 py-2.5 text-[15px] text-primary hover:bg-muted"
+          >
+            <Plus className="size-4 shrink-0" />
+            {query.trim() ? `Add “${query.trim()}” with their email` : 'Someone not on the list'}
+          </li>
         </motion.ul>
       )}
     </div>
@@ -563,8 +723,8 @@ function PeoplePicker({ id, field, value, onChange, invalid }: ControlProps) {
           {options.length === 0 && (
             <li className="px-3 py-2.5 text-[15px] text-muted-foreground">
               {approvers.some((a) => a.active)
-                ? 'Nobody matches. People are added on the Approvers page.'
-                : 'No people yet. Add them on the Approvers page.'}
+                ? 'Nobody matches. People are added on the People page.'
+                : 'No people yet. Add them on the People page.'}
             </li>
           )}
           {options.map((a, i) => (

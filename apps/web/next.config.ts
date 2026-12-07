@@ -15,6 +15,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }];
   },
+  // The page was called Approvers until the creative team took over assigning them.
+  async redirects() {
+    return [{ source: '/approvers', destination: '/people', permanent: true }];
+  },
   transpilePackages: [
     '@creative-hub/core',
     '@creative-hub/db',

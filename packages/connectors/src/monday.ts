@@ -172,6 +172,10 @@ export interface MondayItemRead {
   groupTitle: string;
   /** Column text by column title, as shown on the board. */
   columns: Record<string, string>;
+  /** Status columns by title: the colour of the label that is set, e.g. "#fdab3d". */
+  statusColors: Record<string, string>;
+  /** People columns by title: the Monday user ids in it, in the order shown (teams left out). */
+  peopleIds: Record<string, string[]>;
   /** The board's time tracker: seconds logged so far and whether a timer is running now. */
   timeTracking: { seconds: number; running: boolean } | null;
   /** Newest first. Author null for automations. */
@@ -190,6 +194,8 @@ export async function readMondayItems(itemIds: string[]): Promise<MondayItemRead
         column: { title: string };
         duration?: number | null;
         running?: boolean | null;
+        label_style?: { color: string | null } | null;
+        persons_and_teams?: { id: string; kind: string }[] | null;
       }[];
       updates: {
         id: string;
@@ -199,13 +205,30 @@ export async function readMondayItems(itemIds: string[]): Promise<MondayItemRead
       }[];
     }[];
   }>(
-    `query($i:[ID!]){ items(ids:$i, limit:100){ id group{ title } column_values{ text column{ title } ... on TimeTrackingValue { duration running } } updates(limit:10){ id created_at text_body creator{ name } } } }`,
+    `query($i:[ID!]){ items(ids:$i, limit:100){ id group{ title } column_values{ text column{ title } ... on TimeTrackingValue { duration running } ... on StatusValue { label_style{ color } } ... on PeopleValue { persons_and_teams{ id kind } } } updates(limit:10){ id created_at text_body creator{ name } } } }`,
     { i: itemIds.slice(0, 100) },
   );
   return d.items.map((it) => ({
     id: it.id,
     groupTitle: it.group?.title ?? '',
     columns: Object.fromEntries(it.column_values.map((c) => [c.column.title, c.text ?? ''])),
+    statusColors: Object.fromEntries(
+      it.column_values.flatMap((c) =>
+        c.label_style?.color ? [[c.column.title, c.label_style.color]] : [],
+      ),
+    ),
+    peopleIds: Object.fromEntries(
+      it.column_values.flatMap((c) =>
+        c.persons_and_teams
+          ? [
+              [
+                c.column.title,
+                c.persons_and_teams.filter((p) => p.kind === 'person').map((p) => String(p.id)),
+              ],
+            ]
+          : [],
+      ),
+    ),
     timeTracking: (() => {
       const t = it.column_values.find((c) => typeof c.duration === 'number');
       return t ? { seconds: t.duration!, running: !!t.running } : null;
@@ -226,13 +249,19 @@ export interface MondayBoardItem {
   groupTitle: string;
   /** By column id: the text shown and the raw value (JSON string, e.g. a link's url). */
   columns: Record<string, { text: string; value: string | null }>;
+  /** With `withUpdates`: the item's updates, oldest first, and the names of its subitems. */
+  updates: { text: string; createdAt: string }[];
+  subitems: string[];
 }
 
-/** Read only: every item of a board, 500 per page, with the given columns. */
+/**
+ * Read only: every item of a board with the given columns. With `withUpdates` also each item's
+ * updates and subitem names, in smaller pages because Monday counts those as more work.
+ */
 export async function readMondayBoardItems(
   boardId: string,
   columnIds: string[],
-  maxItems = 5_000,
+  { maxItems = 5_000, withUpdates = false }: { maxItems?: number; withUpdates?: boolean } = {},
 ): Promise<MondayBoardItem[]> {
   type Page = {
     cursor: string | null;
@@ -242,11 +271,15 @@ export async function readMondayBoardItems(
       created_at: string;
       group: { title: string } | null;
       column_values: { id: string; text: string | null; value: string | null }[];
+      updates?: { text_body: string | null; created_at: string }[];
+      subitems?: { name: string }[] | null;
     }[];
   };
-  const fields = `cursor items{ id name created_at group{ title } column_values(ids:$c){ id text value } }`;
+  const limit = withUpdates ? 100 : 500;
+  const extra = withUpdates ? ' updates(limit:25){ text_body created_at } subitems{ name }' : '';
+  const fields = `cursor items{ id name created_at group{ title } column_values(ids:$c){ id text value }${extra} }`;
   const first = await mondayQuery<{ boards: { items_page: Page }[] }>(
-    `query($b:[ID!], $c:[String!]){ boards(ids:$b){ items_page(limit:500){ ${fields} } } }`,
+    `query($b:[ID!], $c:[String!]){ boards(ids:$b){ items_page(limit:${limit}){ ${fields} } } }`,
     { b: [boardId], c: columnIds },
   );
   const firstPage = first.boards[0]?.items_page;
@@ -255,7 +288,7 @@ export async function readMondayBoardItems(
   let cursor = firstPage.cursor;
   while (cursor && all.length < maxItems) {
     const next: { next_items_page: Page } = await mondayQuery<{ next_items_page: Page }>(
-      `query($k:String!, $c:[String!]){ next_items_page(limit:500, cursor:$k){ ${fields} } }`,
+      `query($k:String!, $c:[String!]){ next_items_page(limit:${limit}, cursor:$k){ ${fields} } }`,
       { k: cursor, c: columnIds },
     );
     all.push(...next.next_items_page.items);
@@ -269,6 +302,36 @@ export async function readMondayBoardItems(
     columns: Object.fromEntries(
       it.column_values.map((c) => [c.id, { text: c.text ?? '', value: c.value }]),
     ),
+    updates: (it.updates ?? [])
+      .map((u) => ({ text: (u.text_body ?? '').trim(), createdAt: u.created_at }))
+      .filter((u) => u.text)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    subitems: (it.subitems ?? []).map((s) => s.name.trim()).filter(Boolean),
+  }));
+}
+
+export interface MondayPerson {
+  id: string;
+  name: string;
+  /** A small photo; null when the person has none. The link is signed and stops working later. */
+  photoUrl: string | null;
+}
+
+/** Read only: names and small photos of these Monday users. Unknown ids are left out. */
+export async function readMondayPeople(userIds: string[]): Promise<MondayPerson[]> {
+  const ids = [...new Set(userIds)].slice(0, 200);
+  if (!ids.length) return [];
+  const d = await mondayQuery<{
+    users: { id: string; name: string; photo_thumb_small: string | null }[];
+  }>(`query($i:[ID!]){ users(ids:$i, limit:200){ id name photo_thumb_small } }`, { i: ids });
+  return d.users.map((u) => ({
+    id: String(u.id),
+    name: u.name,
+    // Monday gives everyone a grey placeholder; initials say more than that.
+    photoUrl:
+      u.photo_thumb_small && !/dapulse_default/i.test(u.photo_thumb_small)
+        ? u.photo_thumb_small
+        : null,
   }));
 }
 
@@ -294,4 +357,116 @@ export async function listMondayUsers(): Promise<MondayUser[]> {
   return d.users
     .filter((u) => u.enabled && !u.is_guest && u.email)
     .map((u) => ({ id: u.id, name: u.name, email: u.email.toLowerCase(), title: u.title || null }));
+}
+
+export interface MondayWorkColumn {
+  title: string;
+  type: string;
+  text: string;
+  /** People columns: the Monday user ids in it (teams left out). */
+  peopleIds: string[];
+}
+
+export interface MondayWorkItem {
+  id: string;
+  name: string;
+  url: string | null;
+  groupTitle: string;
+  updatedAt: string | null;
+  columns: MondayWorkColumn[];
+  /** Newest first. Author null for automations. */
+  updates: { at: string; author: string | null; text: string }[];
+  /** In board order: the steps of the work (Copy, Design, Review, Deployment…). */
+  subitems: { id: string; name: string; columns: MondayWorkColumn[] }[];
+}
+
+/**
+ * Read only: the items of a board that are still being worked on (every group except the ones
+ * whose title matches `skipGroups`), each with its columns, people, last updates and subitems.
+ * For "what is on my plate and who am I waiting on".
+ */
+export async function readMondayWork(
+  boardId: string,
+  opts: { skipGroups?: RegExp; maxItems?: number } = {},
+): Promise<MondayWorkItem[]> {
+  const { skipGroups = /delivered|emailed items/i, maxItems = 600 } = opts;
+  type Col = {
+    text: string | null;
+    type: string;
+    column: { title: string };
+    persons_and_teams?: { id: string; kind: string }[] | null;
+  };
+  type Item = {
+    id: string;
+    name: string;
+    url: string | null;
+    updated_at: string | null;
+    group: { title: string } | null;
+    column_values: Col[];
+    updates: { created_at: string; text_body: string | null; creator: { name: string } | null }[];
+    subitems: { id: string; name: string; column_values: Col[] }[] | null;
+  };
+  type Page = { cursor: string | null; items: Item[] };
+  const cols = `column_values{ text type column{ title } ... on PeopleValue { persons_and_teams{ id kind } } }`;
+  const fields = `cursor items{ id name url updated_at group{ title } ${cols} updates(limit:2){ created_at text_body creator{ name } } subitems{ id name ${cols} } }`;
+
+  const g = await mondayQuery<{ boards: { groups: { id: string; title: string }[] }[] }>(
+    `query($b:[ID!]){ boards(ids:$b){ groups{ id title } } }`,
+    { b: [boardId] },
+  );
+  const board = g.boards[0];
+  if (!board) throw new MondayError(`Monday board ${boardId} not found or not visible`);
+  const groupIds = board.groups.filter((x) => !skipGroups.test(x.title)).map((x) => x.id);
+
+  // The groups are read side by side: one after the other took over ten seconds on the real board.
+  const perGroup = await Promise.all(
+    groupIds.map(async (groupId) => {
+      const items: Item[] = [];
+      const first = await mondayQuery<{ boards: { groups: { items_page: Page }[] }[] }>(
+        `query($b:[ID!], $g:[String!]){ boards(ids:$b){ groups(ids:$g){ items_page(limit:50){ ${fields} } } } }`,
+        { b: [boardId], g: [groupId] },
+      );
+      const page = first.boards[0]?.groups[0]?.items_page;
+      if (!page) return items;
+      items.push(...page.items);
+      let cursor = page.cursor;
+      while (cursor && items.length < maxItems) {
+        const next: { next_items_page: Page } = await mondayQuery<{ next_items_page: Page }>(
+          `query($k:String!){ next_items_page(limit:50, cursor:$k){ ${fields} } }`,
+          { k: cursor },
+        );
+        items.push(...next.next_items_page.items);
+        cursor = next.next_items_page.cursor;
+      }
+      return items;
+    }),
+  );
+  const all = perGroup.flat().slice(0, maxItems);
+  const columns = (list: Col[]): MondayWorkColumn[] =>
+    list.map((c) => ({
+      title: c.column.title,
+      type: c.type,
+      text: c.text ?? '',
+      peopleIds: (c.persons_and_teams ?? [])
+        .filter((p) => p.kind === 'person')
+        .map((p) => String(p.id)),
+    }));
+  return all.map((it) => ({
+    id: it.id,
+    name: it.name,
+    url: it.url,
+    groupTitle: it.group?.title ?? '',
+    updatedAt: it.updated_at,
+    columns: columns(it.column_values),
+    updates: it.updates.map((u) => ({
+      at: u.created_at,
+      author: u.creator?.name ?? null,
+      text: (u.text_body ?? '').trim(),
+    })),
+    subitems: (it.subitems ?? []).map((s) => ({
+      id: s.id,
+      name: s.name,
+      columns: columns(s.column_values),
+    })),
+  }));
 }

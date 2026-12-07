@@ -61,3 +61,37 @@ describe('Slack connector', () => {
     await expect(inviteToSlackChannel('C1', ['U1'])).rejects.toBeInstanceOf(SlackError);
   });
 });
+
+describe('reading a project channel', () => {
+  it('asks only for what came after the last message read', async () => {
+    const calls = fakeSlack(() => ({ ok: true, messages: [{ ts: '2.000001', user: 'U1' }] }));
+    const { readSlackChannel } = await import('./slack');
+    expect(await readSlackChannel('C1', '1.000001')).toEqual([{ ts: '2.000001', user: 'U1' }]);
+    expect(calls[0]!.method).toBe('conversations.history');
+    expect(calls[0]!.body.get('channel')).toBe('C1');
+    expect(calls[0]!.body.get('oldest')).toBe('1.000001');
+    expect(calls[0]!.body.get('inclusive')).toBe('false');
+
+    await readSlackChannel('C1');
+    expect(calls[1]!.body.has('oldest')).toBe(false);
+  });
+
+  it('says so when the app may not read messages', async () => {
+    fakeSlack(() => ({ ok: false, error: 'missing_scope' }));
+    const { readSlackChannel, SLACK_CANNOT_READ } = await import('./slack');
+    const error = await readSlackChannel('C1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SlackError);
+    expect(SLACK_CANNOT_READ).toContain((error as SlackError).code);
+  });
+
+  it('names a person, and gives null for an id Slack does not know', async () => {
+    fakeSlack((_, body) =>
+      body.get('user') === 'U1'
+        ? { ok: true, user: { real_name: 'Florence Delitzsch', name: 'flo' } }
+        : { ok: false, error: 'user_not_found' },
+    );
+    const { slackUserName } = await import('./slack');
+    expect(await slackUserName('U1')).toBe('Florence Delitzsch');
+    expect(await slackUserName('U404')).toBeNull();
+  });
+});
