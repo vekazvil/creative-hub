@@ -160,7 +160,12 @@ export async function listWorkMessages(email: string) {
 export async function askWork(
   user: { email: string; name: string },
   question: string,
-): Promise<{ ok: true; reply: string } | { ok: false; error: string }> {
+  /** The task the chat is about right now (the chip); ignored when they may not see it. */
+  topicId?: string,
+): Promise<
+  | { ok: true; reply: string; about: { id: string; name: string } | null }
+  | { ok: false; error: string }
+> {
   if (!workOn()) return { ok: false, error: 'Monday isn’t connected.' };
   const db = getDb();
   const [today] = await db
@@ -180,7 +185,9 @@ export async function askWork(
 
   try {
     const view = await loadWork(user);
-    const slack = await slackContext(view.tasks.map((t) => t.id));
+    const visible = view.all ?? view.tasks;
+    const slack = await slackContext(visible.map((t) => t.id));
+    const focus = topicId ? visible.find((t) => t.id === topicId) : undefined;
     const history = await db
       .select({ role: workMessages.role, content: workMessages.content })
       .from(workMessages)
@@ -197,7 +204,17 @@ export async function askWork(
         own: view.tasks.map((t) =>
           describeTask(t, view.personId, view.nameOf, slack.get(t.id) ?? []),
         ),
-        ...(view.all && { board: view.all.map((t) => taskLine(t, view.nameOf)) }),
+        ...(focus && {
+          focus: describeTask(
+            focus,
+            view.tasks.includes(focus) ? view.personId : null,
+            view.nameOf,
+            slack.get(focus.id) ?? [],
+          ),
+        }),
+        ...(view.all && {
+          board: view.all.map((t) => taskLine(t, view.nameOf, slack.get(t.id) ?? [])),
+        }),
       }),
       messages: [
         ...history
@@ -214,7 +231,13 @@ export async function askWork(
       { email: user.email, role: 'user', content: question },
       { email: user.email, role: 'assistant', content: reply },
     ]);
-    return { ok: true, reply };
+    // The chip follows the answer: the task it named, among the ones they may see.
+    const named = res.data.about?.trim().toLowerCase();
+    const about = named
+      ? (visible.find((t) => t.name.trim().toLowerCase() === named) ??
+        visible.find((t) => t.name.toLowerCase().includes(named)))
+      : undefined;
+    return { ok: true, reply, about: about ? { id: about.id, name: about.name } : null };
   } catch (error) {
     console.error('work_reply failed', error);
     return { ok: false, error: 'The assistant didn’t answer. Try again.' };

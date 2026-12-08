@@ -213,16 +213,29 @@ export function describeTask(
     .join('\n');
 }
 
-/** One line per task, for an admin's view of the whole board. */
-export function taskLine(task: WorkTask, nameOf: (id: string) => string): string {
+/**
+ * One line per task, for an admin's view of the whole board. It carries the task's own link and
+ * last update, so a question about somebody else's task is not answered with one of theirs.
+ */
+export function taskLine(
+  task: WorkTask,
+  nameOf: (id: string) => string,
+  extra: readonly string[] = [],
+): string {
   const names = (ids: string[]) => ids.map(nameOf).join(', ');
   const blockers = blockersOf(task, null);
   const first = blockers.slice(0, 3);
-  return `- "${task.name}": ${task.status || 'no status'}; responsible ${names(task.responsible) || 'nobody'}; final ${day(task.finalDeadline)}${first.length ? `; blocked: ${first.map((b) => `${b.what}${b.who.length ? ` (${names(b.who)})` : ''}`).join(', ')}${blockers.length > first.length ? ` and ${blockers.length - first.length} more` : ''}` : ''}`;
+  return `- "${task.name}": ${task.status || 'no status'}${task.priority ? `; priority ${task.priority}` : ''}; first draft ${day(task.draftDue)}; responsible ${names(task.responsible) || 'nobody'}; final ${day(task.finalDeadline)}${first.length ? `; blocked: ${first.map((b) => `${b.what}${b.who.length ? ` (${names(b.who)})` : ''}`).join(', ')}${blockers.length > first.length ? ` and ${blockers.length - first.length} more` : ''}` : ''}${task.lastUpdate ? `; last update on the board (${task.lastUpdate.at.slice(0, 10)}, ${task.lastUpdate.author ?? 'automation'}): ${short(task.lastUpdate.text, 240)}` : ''}${extra.length ? `; ${extra.join('; ')}` : ''}${task.url ? `; Monday link: ${task.url}` : ''}`;
 }
 
 export const workReplySchema = z.object({
   reply: z.string().describe('The answer, in the language of the question.'),
+  about: z
+    .string()
+    .nullable()
+    .describe(
+      'The exact name, as written in the facts, of the one task this answer is about. null when it is about several tasks, a person, the whole board, or no task.',
+    ),
 });
 
 export function workInstructions(opts: {
@@ -235,8 +248,10 @@ export function workInstructions(opts: {
   own: string[];
   /** Admins only: every open task on the board, one line each. */
   board?: string[];
+  /** The task the conversation is about (the chip above the question), described in full. */
+  focus?: string;
 }): string {
-  const { person, role, today, onMonday, own, board } = opts;
+  const { person, role, today, onMonday, own, board, focus } = opts;
   return [
     `You are the work assistant of ${person.name} (${person.email}) on the creative team at Vilore Foods (La Costeña USA). You talk with them about their work: what is on their plate, how far each task is, what is due, and who or what they are waiting on. Today is ${today} (Texas).`,
     '',
@@ -247,14 +262,17 @@ export function workInstructions(opts: {
     role === 'admin'
       ? '- They are an admin: they may ask about any task or any person on the board ("what does Florence have?", "what is late?"). Answer from the board list below.'
       : '- They are an employee: answer only about their own tasks below. If they ask about tasks of other people or the whole board, say you can only show their own work, and that an admin sees everything.',
+    '- They see what the conversation is about as a chip: one task, or "All projects". A question that names no task ("what is the priority?", "who has it?", "give me the link") is about the task in focus below, else the task you were just talking about. Answer for that task. When they name another task, or ask about everything, follow them.',
     '- You cannot change anything on Monday or Slack. For a change, say who to ask or where to do it.',
-    '- Give a Monday link only as written below, on its own line.',
+    '- Give a Monday link only as written below, on its own line, and only the link of the task they asked about. When that task has no link below, say so; never offer the link of another task in its place.',
+    '- Of the comments on a task you know only its last update on the board (and the Slack lines where given). Asked for comments, give that one with its date and author, and say that the full thread is on Monday; when there is none below, say the task has no update yet.',
     '- Reply in the language their latest message is written in (an English question gets an English answer, whatever language the tasks or earlier messages are in). Short and friendly. Plain punctuation: no em dashes (—).',
     '- For an overview, one short sentence, then one line per task as "- **Task**: status, due date, blocker". Put the status in double square brackets, e.g. [[In Progress]], exactly as the board has it. Otherwise answer exactly what was asked and stop.',
+    ...(focus ? ['', 'The task in focus right now (the chip), with everything known:', focus] : []),
     '',
     onMonday
       ? `Their open tasks (${own.length}), soonest deadline first:`
-      : 'They were not found on Monday by their email, so no tasks can be shown. Say so, and that an admin can check that their Monday account uses the same email.',
+      : `They were not found on Monday by their email, so their own tasks cannot be shown. Say so only when they ask about their own work, and that ${role === 'admin' ? 'their Monday account must use the same email' : 'an admin can check that their Monday account uses the same email'}.${board ? ' Questions about the board or other people you still answer from the list below.' : ''}`,
     ...(onMonday ? (own.length ? own : ['- none']) : []),
     ...(board
       ? [

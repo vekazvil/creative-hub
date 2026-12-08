@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUp, Bot, Download, FileText } from 'lucide-react';
+import { ArrowUp, Bot, Download, FileText, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,17 @@ import { cn } from '@/lib/utils';
 
 export type StatusMsg = { role: 'user' | 'assistant'; content: string };
 
-export type AskResult = { ok: true; reply: string } | { ok: false; error: string };
+/** What a chat is about: one named thing (a task), or everything when there is none. */
+export type ChatTopic = { id: string; name: string };
+
+export type AskResult =
+  | {
+      ok: true;
+      reply: string;
+      /** Chats with a scope: what the answer was about; null for everything. */
+      about?: ChatTopic | null;
+    }
+  | { ok: false; error: string };
 
 const AMBER = 'bg-[#fff1df] text-[#8a4b00] dark:bg-[#3a2a12] dark:text-[#ffb35c]';
 const GREEN = 'bg-success/10 text-success';
@@ -193,6 +203,7 @@ export function StatusChat({
   messages,
   ask,
   suggestions,
+  scope,
   title = 'Ask about your requests',
   intro = 'Ask where a request is, when it’s due, or what happens next.',
   className,
@@ -202,8 +213,17 @@ export function StatusChat({
   /** Shown before the first question. */
   intro?: string;
   /** Server action that answers one question and keeps both messages. */
-  ask: (question: string) => Promise<AskResult>;
+  ask: (question: string, topicId?: string) => Promise<AskResult>;
   suggestions: string[];
+  /**
+   * Shows what the conversation is about as a chip above the question: one thing, or
+   * `allLabel` when it is general. It follows the answers and the reader can clear it.
+   */
+  scope?: {
+    current: ChatTopic | null;
+    allLabel: string;
+    onChange: (topic: ChatTopic | null) => void;
+  } | null;
   className?: string;
 }) {
   const headingId = useId();
@@ -225,9 +245,11 @@ export function StatusChat({
     setText('');
     setThread((t) => [...t, { role: 'user', content: q }]);
     start(async () => {
-      const res = await ask(q);
-      if (res.ok) setThread((t) => [...t, { role: 'assistant', content: res.reply }]);
-      else {
+      const res = await ask(q, scope?.current?.id);
+      if (res.ok) {
+        setThread((t) => [...t, { role: 'assistant', content: res.reply }]);
+        if (res.about !== undefined) scope?.onChange(res.about);
+      } else {
         setError(res.error);
         setThread((t) => t.slice(0, -1));
         setText(q);
@@ -300,6 +322,30 @@ export function StatusChat({
         }}
       >
         {error && <p className="px-2 pb-2 text-sm text-destructive">{error}</p>}
+        {scope && (
+          <div className="flex items-center gap-2 px-1 pb-2 text-[13px]">
+            <span className="shrink-0 text-muted-foreground">About</span>
+            {scope.current ? (
+              <span className="inline-flex min-w-0 items-center gap-1 rounded-full bg-accent py-0.5 pr-1 pl-2.5 font-medium text-accent-foreground">
+                <span className="truncate" title={scope.current.name}>
+                  {scope.current.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => scope.onChange(null)}
+                  aria-label={`Stop asking about ${scope.current.name}`}
+                  className="flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/15"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              </span>
+            ) : (
+              <span className="rounded-full bg-muted px-2.5 py-0.5 font-medium text-muted-foreground">
+                {scope.allLabel}
+              </span>
+            )}
+          </div>
+        )}
         <div className="flex items-end gap-2">
           <label htmlFor={inputId} className="sr-only">
             Your question

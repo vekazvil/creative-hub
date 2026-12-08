@@ -2,12 +2,10 @@ import { formatDate, todayInTexas } from '@creative-hub/core';
 import { AlertTriangle, ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
 
-import { StatusChat } from '@/components/request/status-chat';
+import { AskAboutTask, WorkChat, WorkScope } from '@/components/work/work-scope';
 import { listWorkMessages, loadWork, toCard, workOn, type WorkCard } from '@/lib/my-work';
 import { requireSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
-
-import { askAboutWork } from './actions';
 
 export const metadata: Metadata = { title: 'My work' };
 
@@ -69,16 +67,19 @@ function Task({ card, today }: { card: WorkCard; today: string }) {
           )}
         </ul>
       )}
-      {card.url && (
-        <a
-          href={card.url}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-3 inline-flex items-center gap-1 text-[14px] font-medium text-primary hover:underline"
-        >
-          Open on Monday <ExternalLink className="size-3.5" aria-hidden />
-        </a>
-      )}
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
+        {card.url && (
+          <a
+            href={card.url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[14px] font-medium text-primary hover:underline"
+          >
+            Open on Monday <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        )}
+        <AskAboutTask task={{ id: card.id, name: card.name }} />
+      </div>
     </li>
   );
 }
@@ -122,50 +123,51 @@ export default async function WorkPage() {
               : 'Nothing open with your name on the team’s board.'}
       </p>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="space-y-10">
-          {own.length > 0 && (
-            <ul className="space-y-3">
-              {own.map((c) => (
-                <Task key={c.id} card={c} today={today} />
-              ))}
-            </ul>
-          )}
-          {view?.all && (
-            <section>
-              <h2 className="text-[22px] font-semibold">Everyone’s open tasks</h2>
-              <p className="mt-1 text-[15px] text-muted-foreground">
-                You see these because you are an admin: {rest.length} more on the board.
-              </p>
-              <ul className="mt-4 space-y-3">
-                {rest.slice(0, 60).map((c) => (
+      <WorkScope>
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
+          <div className="space-y-10">
+            {own.length > 0 && (
+              <ul className="space-y-3">
+                {own.map((c) => (
                   <Task key={c.id} card={c} today={today} />
                 ))}
               </ul>
-              {rest.length > 60 && (
-                <p className="mt-3 text-[14px] text-muted-foreground">
-                  And {rest.length - 60} more. Ask the assistant about any of them.
+            )}
+            {view?.all && (
+              <section>
+                <h2 className="text-[22px] font-semibold">Everyone’s open tasks</h2>
+                <p className="mt-1 text-[15px] text-muted-foreground">
+                  You see these because you are an admin: {rest.length} more on the board.
                 </p>
-              )}
-            </section>
-          )}
+                <ul className="mt-4 space-y-3">
+                  {rest.slice(0, 60).map((c) => (
+                    <Task key={c.id} card={c} today={today} />
+                  ))}
+                </ul>
+                {rest.length > 60 && (
+                  <p className="mt-3 text-[14px] text-muted-foreground">
+                    And {rest.length - 60} more. Ask the assistant about any of them.
+                  </p>
+                )}
+              </section>
+            )}
+          </div>
+          <WorkChat
+            messages={(await listWorkMessages(user.email)).map((m) => ({
+              role: m.role as 'user' | 'assistant',
+              content: m.content,
+            }))}
+            title="Ask about your work"
+            intro="Ask what is on your plate, what is due first, or who you are waiting on."
+            suggestions={[
+              'What do I have this week?',
+              'Who is blocking me?',
+              'What should I do first?',
+              ...(view?.role === 'admin' ? ['What is late on the board?'] : []),
+            ]}
+          />
         </div>
-        <StatusChat
-          messages={(await listWorkMessages(user.email)).map((m) => ({
-            role: m.role as 'user' | 'assistant',
-            content: m.content,
-          }))}
-          ask={askAboutWork}
-          title="Ask about your work"
-          intro="Ask what is on your plate, what is due first, or who you are waiting on."
-          suggestions={[
-            'What do I have this week?',
-            'Who is blocking me?',
-            'What should I do first?',
-            ...(view?.role === 'admin' ? ['What is late on the board?'] : []),
-          ]}
-        />
-      </div>
+      </WorkScope>
     </main>
   );
 }

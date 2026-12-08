@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   blockersOf,
   rolesOn,
+  taskLine,
   tasksOf,
   toWorkTask,
   workInstructions,
@@ -120,5 +121,13 @@ describe('my work', () => {
     expect(workInstructions({ ...base, role: 'employee' })).toContain('only about their own tasks');
     const admin = workInstructions({ ...base, role: 'admin', board: ['- "A": Planning'] });
     expect(admin).toContain('Every open task on the board (1)');
+  });
+  it('gives an admin each board task with its own link and last update', () => {
+    const line = taskLine(item(), (id) => `P${id}`, ['Slack conversation so far: logo is late']);
+    expect(line).toContain('Monday link: https://x.monday.com/boards/1/pulses/1');
+    expect(line).toContain('last update on the board (2026-12-05, Florence): Copy is with Ana');
+    expect(line).toContain('priority High; first draft 2026-12-10');
+    expect(line).toContain('Slack conversation so far: logo is late');
+    expect(taskLine(item({ url: null, updates: [] }), () => 'x')).not.toMatch(/link|last update/);
   });
 });
