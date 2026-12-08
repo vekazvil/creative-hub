@@ -44,6 +44,7 @@ export function WorkChat(props: {
   title: string;
   intro: string;
   suggestions: string[];
+  help?: { can: string[]; elsewhere?: string };
 }) {
   const scope = useContext(Scope);
   return (

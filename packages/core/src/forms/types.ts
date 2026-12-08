@@ -61,6 +61,8 @@ export interface WorkType {
   products: boolean;
   /** Asks for a budget (something is produced or bought). */
   budget: boolean;
+  /** The piece carries no text (e.g. photos), so the language is not asked. */
+  noText?: boolean;
   sampleTitle: string;
   tip?: string;
   /** Set when the work follows a different process than Copy → Design → Review → Deployment. */

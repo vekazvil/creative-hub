@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUp, Bot, Download, FileText, X } from 'lucide-react';
+import { ArrowUp, Bot, Download, FileText, HelpCircle, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -203,6 +203,7 @@ export function StatusChat({
   messages,
   ask,
   suggestions,
+  help,
   scope,
   title = 'Ask about your requests',
   intro = 'Ask where a request is, when it’s due, or what happens next.',
@@ -215,6 +216,8 @@ export function StatusChat({
   /** Server action that answers one question and keeps both messages. */
   ask: (question: string, topicId?: string) => Promise<AskResult>;
   suggestions: string[];
+  /** What this chat knows and what to ask elsewhere, behind a small "?" in the header. */
+  help?: { can: string[]; elsewhere?: string };
   /**
    * Shows what the conversation is about as a chip above the question: one thing, or
    * `allLabel` when it is general. It follows the answers and the reader can clear it.
@@ -232,6 +235,8 @@ export function StatusChat({
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpId = useId();
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -270,8 +275,38 @@ export function StatusChat({
         className="flex items-center gap-2 border-b border-border px-5 py-4 text-[17px] font-semibold"
       >
         <Bot className="size-5 text-primary" aria-hidden />
-        {title}
+        <span className="min-w-0 flex-1">{title}</span>
+        {help && (
+          <button
+            type="button"
+            onClick={() => setHelpOpen((o) => !o)}
+            aria-expanded={helpOpen}
+            aria-controls={helpId}
+            aria-label="What can I ask here?"
+            title="What can I ask here?"
+            className={cn(
+              '-mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+              helpOpen && 'bg-muted text-foreground',
+            )}
+          >
+            <HelpCircle className="size-[18px]" aria-hidden />
+          </button>
+        )}
       </h2>
+      {help && helpOpen && (
+        <div
+          id={helpId}
+          className="border-b border-border bg-muted/40 px-5 py-3 text-[13px] leading-snug text-muted-foreground"
+        >
+          <p className="font-medium text-foreground">What you can ask here</p>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-4">
+            {help.can.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+          {help.elsewhere && <p className="mt-2">{help.elsewhere}</p>}
+        </div>
+      )}
       <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4" aria-live="polite">
         {thread.length === 0 && (
           <div className="space-y-2">

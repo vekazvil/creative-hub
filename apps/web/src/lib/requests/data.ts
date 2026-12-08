@@ -212,6 +212,17 @@ const slackColumns = {
 const seenBy = (email: string) =>
   and(eq(slackSeen.requestId, requests.id), eq(slackSeen.email, email.toLowerCase()));
 
+/**
+ * A request that came through a public link: the link's name, shown only to the person who
+ * made the link, and who filled the form in (the name and email they gave).
+ */
+const linkColumns = {
+  publicLinkLabel: publicLinks.label,
+  sender: sql<{ name?: string; email?: string } | null>`${requests.draft}->'contact'`,
+};
+const ownLink = (email: string) =>
+  and(eq(publicLinks.id, requests.publicLinkId), eq(publicLinks.createdByEmail, email));
+
 /** Drafts and open requests for Home, last touched first. Closed ones are left out. */
 export async function listOwnRequests(email: string) {
   return getDb()
@@ -227,6 +238,7 @@ export async function listOwnRequests(email: string) {
       firstDraftOn: requests.firstDraftOn,
       finalFilesOn: requests.finalFilesOn,
       publicLinkId: requests.publicLinkId,
+      ...linkColumns,
       teamPhase: teamStatuses.phase,
       teamStatusLabel: teamStatuses.statusLabel,
       teamStatusColor: teamStatuses.statusColor,
@@ -241,6 +253,7 @@ export async function listOwnRequests(email: string) {
     .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
     .leftJoin(slackActivity, eq(slackActivity.requestId, requests.id))
     .leftJoin(slackSeen, seenBy(email))
+    .leftJoin(publicLinks, ownLink(email))
     .where(
       and(
         visibleTo(email),
@@ -354,6 +367,7 @@ export async function queryOwnRequests(
       firstDraftOn: requests.firstDraftOn,
       finalFilesOn: requests.finalFilesOn,
       publicLinkId: requests.publicLinkId,
+      ...linkColumns,
       teamPhase: teamStatuses.phase,
       teamStatusLabel: teamStatuses.statusLabel,
       teamStatusColor: teamStatuses.statusColor,
@@ -368,6 +382,7 @@ export async function queryOwnRequests(
     .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
     .leftJoin(slackActivity, eq(slackActivity.requestId, requests.id))
     .leftJoin(slackSeen, seenBy(email))
+    .leftJoin(publicLinks, ownLink(email))
     .where(inTab)
     .orderBy(...order)
     .limit(PAGE_SIZE)
@@ -480,4 +495,15 @@ export async function markSlackSeen(requestId: string, email: string, seenTs: st
       target: [slackSeen.requestId, slackSeen.email],
       set: { seenTs, seenAt: new Date() },
     });
+}
+
+/** The name of a public link, for the person who made it; null for anyone else. */
+export async function ownLinkLabel(linkId: string | null, email: string) {
+  if (!linkId) return null;
+  const [link] = await getDb()
+    .select({ label: publicLinks.label })
+    .from(publicLinks)
+    .where(and(eq(publicLinks.id, linkId), eq(publicLinks.createdByEmail, email)))
+    .limit(1);
+  return link ? (link.label ?? '') : null;
 }

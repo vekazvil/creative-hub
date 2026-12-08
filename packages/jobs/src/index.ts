@@ -331,7 +331,7 @@ export function createJobRunner(db: Database) {
             project,
             brief,
             subtasks: processSubitems(type, briefData, project.name),
-            subtasksNote: subitemsText(type),
+            subtasksNote: subitemsText(type, briefData),
           }),
           'utf8',
         ),

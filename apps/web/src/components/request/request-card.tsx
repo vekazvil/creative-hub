@@ -13,7 +13,7 @@ import {
   type RequestMode,
   type RequestStatus,
 } from '@creative-hub/core';
-import { ArrowUpRight, CircleAlert, Eye, MessageSquareText } from 'lucide-react';
+import { ArrowUpRight, CircleAlert, Eye, Link2, MessageSquareText } from 'lucide-react';
 import Link from 'next/link';
 
 import { cn } from '@/lib/utils';
@@ -46,6 +46,10 @@ export interface RequestCardRow {
   firstDraftOn: string | null;
   finalFilesOn: string | null;
   publicLinkId: string | null;
+  /** Came through the viewer's own public link: its name (may be empty). */
+  publicLinkLabel?: string | null;
+  /** Who filled the form in through a public link: the name and email they gave. */
+  sender?: { name?: string; email?: string } | null;
   /** From the team's Monday item, once it has been read. */
   teamPhase?: string | null;
   /** The status as the team has it on their board, e.g. "Not started", and its colour there. */
@@ -115,12 +119,19 @@ export function RequestCard({
   const status = cardStatus(r);
   const dates = cardDates(r, today);
   const sent = r.status !== 'draft' && r.submittedAt;
-  const details = [
-    typeName,
-    brandName,
-    r.mode === 'update' ? 'Update' : undefined,
-    r.publicLinkId ? 'Public link' : undefined,
-  ].filter(Boolean);
+  const details = [typeName, brandName, r.mode === 'update' ? 'Update' : undefined].filter(Boolean);
+  // Through a public link the request is somebody else's: say whose, and through which link.
+  const via = r.publicLinkId
+    ? r.publicLinkLabel
+      ? `Via public link · ${r.publicLinkLabel}`
+      : 'Via public link'
+    : null;
+  const sender =
+    r.publicLinkId && r.sender?.email
+      ? r.sender.name?.trim()
+        ? `${r.sender.name.trim()} (${r.sender.email})`
+        : r.sender.email
+      : null;
   const Flag = flag ? FLAG[flag] : null;
   const slack = slackNoticeOpen({
     noticeTs: r.slackNoticeTs,
@@ -165,6 +176,20 @@ export function RequestCard({
         </Link>
       </h3>
       <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{details.join(' · ')}</p>
+      {via && (
+        <div className="mt-2 space-y-0.5 text-[13px]">
+          <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+            <Link2 className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{via}</span>
+          </p>
+          {sender && (
+            <p className="truncate" title={sender}>
+              <span className="text-muted-foreground">Sent by </span>
+              {sender}
+            </p>
+          )}
+        </div>
+      )}
 
       {flag && r.teamSummary && (
         <p className="mt-2 line-clamp-2 text-[13px] leading-snug text-foreground/80">

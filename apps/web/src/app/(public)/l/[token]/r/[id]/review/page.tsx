@@ -45,7 +45,7 @@ export default async function PublicReviewPage({
       brands={await getBrands()}
       approvers={await getApprovers()}
       steps={PUBLIC_STEPS(base, { path, id })}
-      stepIndex={3}
+      stepIndex={2}
       editHref={`${base}/r/${id}`}
       sendBar={(missing, urgent, unchecked, pmOpen) => (
         <SendBar

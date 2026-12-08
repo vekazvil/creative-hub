@@ -60,7 +60,7 @@ describe('briefDocHtml', () => {
     expect(html).toContain('<b>Owner</b></td><td>Ana Ruiz (ana@vilore.com)</td>');
     expect(html).toContain('Ana Ruiz (ana@vilore.com), nabor@vilore.com');
     expect(html).toContain('Tue, Dec 1, 2026 · Tue, Dec 8, 2026');
-    expect(html).toContain('<li>Pizza Expo booth – Deployment</li>');
+    expect(html).toContain('<li>Pizza Expo booth – Kickoff</li>');
   });
 
   it('says why there are no subtasks when the work has its own process', () => {

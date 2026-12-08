@@ -33,7 +33,7 @@ export function PickForm({ token }: { token: string }) {
 
   return (
     <main className="mx-auto max-w-6xl px-4 pt-8 pb-24 sm:px-6">
-      <Stepper steps={PUBLIC_STEPS(base, { path: 'forms' })} current={1} />
+      <Stepper steps={PUBLIC_STEPS(base, { path: 'forms' })} current={0} />
 
       <motion.section
         initial={{ opacity: 0, y: 8 }}

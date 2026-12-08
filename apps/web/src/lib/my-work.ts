@@ -104,9 +104,12 @@ export interface WorkCard {
   url: string | null;
   status: string;
   group: string;
+  priority: string;
   draftDue: string | null;
   finalDeadline: string | null;
   responsible: string[];
+  /** Everyone on the task in any role (responsible, owner, approver, a step), for the filter. */
+  people: string[];
   part: string[];
   blockers: { what: string; who: string[] }[];
   /** Open steps in the way beyond the ones listed. */
@@ -121,9 +124,20 @@ export function toCard(view: WorkView, task: WorkTask, own: boolean): WorkCard {
     url: task.url,
     status: task.status,
     group: task.group,
+    priority: task.priority,
     draftDue: task.draftDue,
     finalDeadline: task.finalDeadline,
     responsible: task.responsible.map(view.nameOf),
+    people: [
+      ...new Set(
+        [
+          ...task.responsible,
+          ...task.owners,
+          ...task.approvers,
+          ...task.steps.flatMap((s) => s.owners),
+        ].map(view.nameOf),
+      ),
+    ].filter((n) => n !== 'someone'),
     part: own && view.personId ? rolesOn(task, view.personId) : [],
     blockers: all.slice(0, MAX_BLOCKERS).map((b) => ({
       what: b.what,

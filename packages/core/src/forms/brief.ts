@@ -1,3 +1,4 @@
+import { subitemsText } from './process';
 import type { RequestMode } from '../enums';
 import { approverLabel, findApprover, type Approver } from './approvers';
 import { brandCodes, brandLabel, findBrand, type Brand } from './brands';
@@ -77,11 +78,6 @@ export function displayValue(
   return value!;
 }
 
-export function subitemsText(type: WorkType): string {
-  if (type.process) return 'Process to be decided for website work';
-  return `Copy → Design → Review → Deployment${type.id === 'campaign' ? ' for each piece' : ''}`;
-}
-
 /** The brief the creative team gets, in sections A–E. Empty optional answers are left out. */
 export function buildBrief(
   type: WorkType,
@@ -118,6 +114,21 @@ export function buildBrief(
   for (const f of typeSection.fields) {
     const value = displayValue(f, data.values[f.id], brands);
     if (value || f.required) production.push({ label: f.label, value, sectionId: 'type' });
+  }
+  // Answers to questions this type no longer asks (the forms were cut to five questions per
+  // type in Dec 2026): a request sent before still shows what was answered then.
+  // Not the core answers, and not a question of this type that is hidden for these answers.
+  const known = new Set<string>([...Object.values(F), ...type.fields.map((f) => f.id)]);
+  for (const [id, raw] of Object.entries(data.values)) {
+    if (lookup.has(id) || known.has(id)) continue;
+    const value = Array.isArray(raw) ? raw.join(', ') : raw.trim();
+    if (!value) continue;
+    const words = id.replaceAll('_', ' ');
+    production.push({
+      label: words.charAt(0).toUpperCase() + words.slice(1),
+      value,
+      sectionId: 'type',
+    });
   }
   for (const s of sections.filter((x) => x.pieceIndex !== undefined)) {
     const pt = getWorkType(data.pieces![s.pieceIndex!]!.type)!;
@@ -193,6 +204,7 @@ export function buildBrief(
         row(F.budget),
         row(F.files, 'Files'),
         row(F.links, 'References and links'),
+        row(F.notes),
       ]),
     },
     {
@@ -204,7 +216,7 @@ export function buildBrief(
         row(F.responsible),
         row(F.contact),
         { id: F.requester, label: 'Requester', value: requester },
-        { label: 'Subitems', value: subitemsText(type) },
+        { label: 'Subitems', value: subitemsText(type, data) },
         // Answers to the PM agent's questions, so the team sees them with the brief.
         ...(data.pm?.answered ?? []).map((a, i) => ({
           label: `PM · ${PM_SKILLS.find((s) => s.id === a.skill)?.name ?? a.skill}${i ? ` (${i + 1})` : ''}`,

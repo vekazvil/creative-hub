@@ -1,14 +1,14 @@
-import { F, getWorkType, type RequestFormData, type WorkType } from '@creative-hub/core';
+import { F, processPlan, type RequestFormData, type WorkType } from '@creative-hub/core';
 
 /*
  * How a submitted request looks on the Creative Projects Master Board (option A): one item in
- * "📥 Brief & Planning", their columns filled from the brief, and the process steps
- * Copy → Design → Review → Deployment as subitems, the way the team already works.
+ * "📥 Brief & Planning", their columns filled from the brief, and the steps of the work as
+ * subitems. The steps follow the type (see `processSteps` in core): a kickoff first, Copy only
+ * when the team writes it, Review for complex work, Deployment when something goes out.
  * Columns are found by title, so the same code works on the sandbox copy and the real board.
  */
 
 export const MONDAY_GROUP = '📥 Brief & Planning';
-export const PROCESS_STEPS = ['Copy', 'Design', 'Review', 'Deployment'] as const;
 
 /** Column titles on the Master Board. */
 export const COL = {
@@ -121,16 +121,9 @@ export function mondayProjectPlan(opts: {
   };
 }
 
-/** Copy → Design → Review → Deployment, once per piece for a campaign. None for website work. */
+/** The steps of the work as subitem names, once per piece for a campaign. None for website work. */
 export function processSubitems(type: WorkType, data: RequestFormData, title: string): string[] {
-  if (type.process) return [];
-  if (type.id !== 'campaign') return PROCESS_STEPS.map((s) => `${title} – ${s}`);
-  const seen = new Map<string, number>();
-  return (data.pieces ?? []).flatMap((piece) => {
-    const name = getWorkType(piece.type)?.name ?? piece.type;
-    const n = (seen.get(name) ?? 0) + 1;
-    seen.set(name, n);
-    const label = n > 1 ? `${name} ${n}` : name;
-    return PROCESS_STEPS.map((s) => `${label} – ${s}`);
-  });
+  return processPlan(type, data).flatMap((p) =>
+    p.steps.map((step) => `${p.piece ?? title} – ${step}`),
+  );
 }

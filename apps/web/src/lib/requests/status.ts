@@ -392,11 +392,10 @@ export async function askStatus(
   const ai = getAiClient();
   if (ai.isFake) return { ok: false, error: 'The assistant isn’t connected right now.' };
 
-  // On one request's page the chat also reads its Slack channel now, not only once a day.
-  await Promise.all([
-    freshTeamStatus(requestId ? [requestId] : await trackedRequestIds(email)),
-    requestId ? freshSlackDigest([requestId]) : undefined,
-  ]);
+  // The Slack channels are read now too, not only once a day: this request's, or in the
+  // general chat the person's newest requests (freshSlackDigest reads three at most).
+  const ids = requestId ? [requestId] : await trackedRequestIds(email);
+  await Promise.all([freshTeamStatus(ids), freshSlackDigest(ids)]);
   const [tracked, history, others] = await Promise.all([
     requestId
       ? getTrackedRequest(requestId).then(async (r) =>

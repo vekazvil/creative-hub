@@ -17,8 +17,12 @@ import {
   requiredCount,
   sectionValue,
   subitemsText,
+  suggestCoreAnswers,
   suggestDates,
+  SUGGESTED_FIELDS,
   todayInTexas,
+  withCoreSuggestions,
+  type CoreSuggestion,
   uncheckedAnswers,
   type Approver,
   type Brand,
@@ -152,6 +156,13 @@ export function RequestForm({
     [type, form],
   );
   const sections = useMemo(() => buildSections(liveType, mode, data), [liveType, mode, data]);
+
+  // Priority, creative freedom and language are suggested, not asked: an empty answer, or one we
+  // suggested, follows the suggestion as the dates and the brief change. A changed one stays.
+  // Adjusted while rendering (not in an effect), so the form never shows a stale suggestion.
+  const suggestions = suggestCoreAnswers(liveType, mode, data.values, today);
+  const withSuggestions = withCoreSuggestions(data, liveType, mode, today);
+  if (withSuggestions !== data) setData(withSuggestions);
   const generated = useMemo(() => {
     if (type.id !== CUSTOM_TYPE_ID || !form) return undefined;
     const ids = generatedFieldIds(form);
@@ -343,6 +354,7 @@ export function RequestForm({
                     onUploadsChange={(uploads) => setData((d) => ({ ...d, uploads }))}
                     showErrors={showErrors}
                     missingSet={missingSet}
+                    suggestions={suggestions}
                     onChange={setValue}
                     aside={
                       section.id === 'dates' && advice && timing ? (
@@ -464,7 +476,7 @@ export function RequestForm({
                     <li>A project number and a Monday item</li>
                     <li>
                       Subitems{' '}
-                      {subitemsText(type).replace(
+                      {subitemsText(liveType, data).replace(
                         'Process to be decided for website work',
                         'to be decided',
                       )}
@@ -505,11 +517,14 @@ function SectionCard({
   onUploadsChange,
   showErrors,
   missingSet,
+  suggestions,
   onChange,
   onRemove,
   generated,
   aside,
 }: {
+  /** What the form suggests for priority, freedom and language, to say when an answer differs. */
+  suggestions?: Partial<Record<string, CoreSuggestion>>;
   /** Extra help shown above the fields, e.g. suggested dates. */
   aside?: ReactNode;
   section: FormSection;
@@ -660,6 +675,26 @@ function SectionCard({
                       {meta?.note && !invalid && (
                         <p className="text-sm text-[#8a4b00] dark:text-[#ffb35c]">{meta.note}</p>
                       )}
+                      {(() => {
+                        // A suggested answer the requester changed: say what was suggested.
+                        const s = suggestions?.[field.id];
+                        const value = sectionValue(data, section, field.id);
+                        if (
+                          !s ||
+                          isPiece ||
+                          !SUGGESTED_FIELDS.has(field.id) ||
+                          meta?.source === 'ai' ||
+                          !isFilled(value) ||
+                          value === s.value ||
+                          invalid
+                        )
+                          return null;
+                        return (
+                          <p className="text-sm text-muted-foreground">
+                            Changed from the suggestion ({s.value}). {s.reason}
+                          </p>
+                        );
+                      })()}
                       {field.hint && field.kind !== 'file' && !invalid && (
                         <p className="text-sm text-muted-foreground">
                           {field.id === F.requester && requesterHint ? requesterHint : field.hint}

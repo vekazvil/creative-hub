@@ -37,11 +37,11 @@ describe('mondayProjectPlan', () => {
       [COL.owner]: ['ana@vilore.com'],
       [COL.responsible]: ['ana@vilore.com', 'nabor@vilore.com'],
     });
+    // An event: kickoff first, the team writes the copy, nothing is published at the end.
     expect(plan.subitems).toEqual([
+      'Pizza Expo booth – Kickoff',
       'Pizza Expo booth – Copy',
       'Pizza Expo booth – Design',
-      'Pizza Expo booth – Review',
-      'Pizza Expo booth – Deployment',
     ]);
   });
 
@@ -61,8 +61,10 @@ describe('mondayProjectPlan', () => {
     });
     expect(plan.values[COL.draftDue]).toBeUndefined();
     expect(plan.values[COL.priority]).toEqual({ label: 'Normal' });
-    expect(plan.subitems).toHaveLength(8);
-    expect(plan.subitems[4]).toMatch(/ 2 – Copy$/);
+    // Social in a campaign: Kickoff, Copy, Design, Review (a campaign is complex), Deployment.
+    expect(plan.subitems).toHaveLength(10);
+    expect(plan.subitems[0]).toBe('Social media – Kickoff');
+    expect(plan.subitems[6]).toMatch(/ 2 – Copy$/);
   });
 });
 

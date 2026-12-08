@@ -213,7 +213,7 @@ describe('what the chat asks', () => {
 
   it('asks what decides the brief first: brand, the type questions, then dates and wording', () => {
     const order = askOrder(sections()).map((f) => f.id);
-    expect(order.slice(0, 3)).toEqual(['brand', 'purpose_and_channels', 'durations']);
+    expect(order.slice(0, 3)).toEqual(['brand', 'where_it_will_run', 'aspect_ratios']);
     expect(order.indexOf('aspect_ratios')).toBeLessThan(order.indexOf('final_files'));
     expect(order.indexOf('final_files')).toBeLessThan(order.indexOf('objective'));
     expect(order.at(-1)).toBe('title');
@@ -223,7 +223,7 @@ describe('what the chat asks', () => {
       'Lucia',
       TEST_BRANDS,
     );
-    expect(text).toContain('most important first): purpose_and_channels, durations');
+    expect(text).toContain('most important first): where_it_will_run, aspect_ratios');
     expect(text).toContain('Ask first where it will run');
   });
 
@@ -254,7 +254,7 @@ describe('what the chat asks', () => {
       multi: true,
       why: 'That decides the edit.',
     });
-    expect(q!.options.map((o) => o.value)).toEqual(['16:9', '9:16', '1:1', '4:5']);
+    expect(q!.options.map((o) => o.value)).toEqual(['16:9', '9:16', '4:5', '1:1']);
     expect(q!.options[1]).toEqual({
       value: '9:16',
       label: '9:16',
@@ -269,8 +269,8 @@ describe('what the chat asks', () => {
       intakeQuestion(state, { fieldId, why: null, options: [] }, ctx);
     expect(ask('owner')).toBeNull();
     expect(ask('nope')).toBeNull();
-    expect(ask('music', { ...video, values: { music: 'Stock' } })).toBeNull();
-    expect(ask('music')).not.toBeNull();
+    expect(ask('footage_source', { ...video, values: { footage_source: ['Stock'] } })).toBeNull();
+    expect(ask('footage_source')).not.toBeNull();
   });
 
   it('takes dates from the system and free answers from the model', () => {
@@ -298,9 +298,9 @@ describe('what the chat asks', () => {
     expect(dates!.usual?.finalDays).toBe(12);
 
     const text = intakeQuestion(
-      video,
+      { ...emptyIntakeState(), workType: 'photo' },
       {
-        fieldId: 'purpose_and_channels',
+        fieldId: 'where_the_images_will_be_used',
         why: null,
         options: [
           { value: 'Paid social', hint: null, recommended: false },

@@ -104,8 +104,8 @@ const SLACK_DIGEST_WAIT_MS = 8_000;
 /**
  * Right before an assistant answers about these projects: reads what people wrote in their
  * Slack channels since the last read and folds it into the stored summary (read only), so the
- * answer does not wait for the daily run. A few projects at most; a slow read finishes after
- * the response and serves the next question.
+ * answer does not wait for the daily run. The first three given (pass the newest first); a
+ * slow read finishes after the response and serves the next question.
  */
 export async function freshSlackDigest(requestIds: string[]) {
   if (!requestIds.length || !process.env.SLACK_BOT_TOKEN) return;

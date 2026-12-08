@@ -12,6 +12,8 @@ import {
   noticeCheck,
   uncheckedAnswers,
   blockingPmQuestions,
+  todayInTexas,
+  withCoreSuggestions,
   type GeneratedForm,
   type Priority,
   type RequestFormData,
@@ -144,7 +146,13 @@ export async function submitDraft(
 ) {
   const { request, type, mode } = r;
   // Every project gets a Slack channel. Requests sent while it was a choice keep `false`.
-  const data: RequestFormData = { ...r.data, slackChannel: true };
+  // Priority, creative freedom and language left empty take the suggestion, as on the form.
+  const data: RequestFormData = withCoreSuggestions(
+    { ...r.data, slackChannel: true },
+    type,
+    mode,
+    todayInTexas(),
+  );
   const missing = missingRequired(buildSections(type, mode, data), data);
   const unchecked = uncheckedAnswers(data);
   const pmOpen = blockingPmQuestions(data);

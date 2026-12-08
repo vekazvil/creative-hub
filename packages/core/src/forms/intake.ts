@@ -1,3 +1,4 @@
+import { SUGGESTED_FIELDS } from './core-suggest';
 import { z } from 'zod';
 
 import type { RequestMode } from '../enums';
@@ -180,7 +181,8 @@ export function askOrder(sections: FormSection[]): FieldDef[] {
     .filter((s) => s.pieceIndex === undefined)
     .flatMap((s) =>
       s.fields
-        .filter((f) => f.required && allowed.has(f.id))
+        // Priority, creative freedom and language are suggested on the form, not asked.
+        .filter((f) => f.required && allowed.has(f.id) && !SUGGESTED_FIELDS.has(f.id))
         .map((f) => ({ f, rank: ASK_RANK[f.id] ?? (s.id === 'type' ? 2 : 9) })),
     )
     .map((x, i) => ({ ...x, i }))

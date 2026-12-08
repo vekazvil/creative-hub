@@ -120,6 +120,15 @@ export function StatusView({
           ask={askAboutStatus}
           suggestions={SUGGESTIONS}
           title="Ask about all your requests"
+          help={{
+            can: [
+              'Which requests you have and where each one is',
+              'What is due soon or late',
+              'What was said on Slack lately about your newest requests',
+            ],
+            elsewhere:
+              'For one request in detail (its brief, files, Slack channel and who is in it), open it and use its own chat.',
+          }}
           intro="Ask which requests you have and where they are. Open a request for its files and its own chat."
         />
       </div>

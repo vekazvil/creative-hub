@@ -39,6 +39,9 @@ const generatedFieldSchema = z.object({
   half: z.boolean().describe('True for short answers that can share a row with another one.'),
 });
 
+/** An AI-built form asks at most this many questions of its own (V1 review, point 9). */
+export const MAX_GENERATED_QUESTIONS = 5;
+
 export const generatedFormSchema = z.object({
   name: z
     .string()
@@ -64,8 +67,10 @@ export const generatedFormSchema = z.object({
   fields: z
     .array(generatedFieldSchema)
     .min(3)
-    .max(12)
-    .describe('The questions only this kind of work needs, 4 to 10 of them, in a sensible order.'),
+    .max(MAX_GENERATED_QUESTIONS)
+    .describe(
+      `The questions only this kind of work needs: 3 to ${MAX_GENERATED_QUESTIONS}, never more, most important first.`,
+    ),
 });
 export type GeneratedForm = z.infer<typeof generatedFormSchema>;
 
@@ -75,6 +80,8 @@ export type GeneratedForm = z.infer<typeof generatedFormSchema>;
  * one can be brought back.
  */
 export const storedFormSchema = generatedFormSchema.extend({
+  // Forms written before the cap of five keep their questions.
+  fields: z.array(generatedFieldSchema).min(1).max(12),
   removed: z.array(z.number().int().min(0)).max(12).optional(),
 });
 export type StoredForm = z.infer<typeof storedFormSchema>;
@@ -106,7 +113,7 @@ export function generateFormInstructions(): string {
   return [
     'You design request forms for the creative team at Vilore Foods (La Costeña USA). Someone described work that none of the standard forms covers. Write the form for it.',
     `Every form already asks: ${ALREADY_ASKED}. Never repeat those. Write only the questions this kind of work needs: specs, sizes, quantities, formats, placements, content, deliverables.`,
-    '- Ask what a designer or copywriter needs to start, nothing else. Mark required only what blocks the start.',
+    `- At most ${MAX_GENERATED_QUESTIONS} questions. Ask what a designer or copywriter needs to start, nothing else. Mark required only what blocks the start.`,
     '- Prefer choice or multi with clear options when the answers are predictable; text or textarea otherwise.',
     '- Write labels, options, placeholders, hints, summary and tip in the language the description is written in: English when it is in English, even with Spanish product or brand names; Spanish only when the description itself is in Spanish.',
     '- Plain punctuation: no em dashes (—); use a comma, a colon or a new sentence.',

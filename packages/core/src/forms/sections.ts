@@ -48,6 +48,7 @@ export const F = {
   budget: 'budget',
   files: 'files',
   links: 'links',
+  notes: 'notes',
 } as const;
 
 export const PRIORITY_OPTIONS = ['Normal', 'Urgent', 'Bomberazo'];
@@ -83,14 +84,19 @@ function basics(type: WorkType): FieldDef[] {
           } satisfies FieldDef,
         ]
       : []),
-    {
-      id: F.language,
-      label: 'Language',
-      kind: 'choice',
-      required: true,
-      options: ['English', 'Spanish', 'Bilingual'],
-      half: true,
-    },
+    // Only for pieces that carry text; suggested from how the brief is written.
+    ...(type.noText
+      ? []
+      : [
+          {
+            id: F.language,
+            label: 'Language',
+            kind: 'choice',
+            required: true,
+            options: ['English', 'Spanish', 'Bilingual'],
+            half: true,
+          } satisfies FieldDef,
+        ]),
     {
       id: F.objective,
       label: 'Objective',
@@ -217,6 +223,13 @@ const fileFields: FieldDef[] = [
     required: false,
     placeholder: 'Links to references or source files, one per line',
   },
+  {
+    id: F.notes,
+    label: 'Notes',
+    kind: 'textarea',
+    required: false,
+    placeholder: 'Anything else the team should know',
+  },
 ];
 
 /** Whether a question is asked, given the other answers of the same form. */
@@ -324,7 +337,7 @@ export function buildSections(
   sections.push({
     id: 'files',
     eyebrow: 'Files',
-    title: 'References and source files',
+    title: 'References, files and notes',
     intro: 'Files go straight into the project folder.',
     fields: fileFields,
   });

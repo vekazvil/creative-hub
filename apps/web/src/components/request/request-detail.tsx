@@ -19,7 +19,7 @@ import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
 import { env } from '@/lib/env';
 import { freshTeamStatus } from '@/lib/jobs';
-import { getRequestPlaces, type withType } from '@/lib/requests/data';
+import { getRequestPlaces, ownLinkLabel, type withType } from '@/lib/requests/data';
 import {
   APP_FILES,
   getTrackedRequest,
@@ -59,12 +59,15 @@ export async function RequestDetail({
   const decision = rejected || request.status === 'approved' ? await latestApproval(id) : null;
   // What the team's Monday item says now, before it is shown.
   await freshTeamStatus([id]);
-  const [places, team, brands, approvers] = await Promise.all([
+  const [places, team, brands, approvers, linkLabel] = await Promise.all([
     getRequestPlaces(id, env().MONDAY_ACCOUNT_URL || undefined),
     getTrackedRequest(id),
     getBrands(),
     getApprovers(),
+    ownLinkLabel(request.publicLinkId, viewerEmail),
   ]);
+  // Through a public link: who filled the form in, and (for the link's owner) which link.
+  const sender = request.publicLinkId && data.contact?.email ? data.contact : null;
   // This request's own chat; the person's other requests each have theirs.
   const messages = await listRequestMessages(viewerEmail, id, places.driveUrl, fileBase);
   const title = request.title ?? 'Untitled';
@@ -100,6 +103,15 @@ export async function RequestDetail({
     { label: 'Approver', value: answer(F.approver), people: peopleOf(F.approver) },
     { label: 'Owner', value: answer(F.owner), people: peopleOf(F.owner) },
     { label: 'Responsible', value: answer(F.responsible), people: peopleOf(F.responsible) },
+    {
+      label: 'Sent by',
+      value: sender && (sender.name ? `${sender.name} (${sender.email})` : sender.email),
+      people: sender?.name ? [{ name: sender.name, email: sender.email }] : undefined,
+    },
+    {
+      label: 'Via public link',
+      value: linkLabel === null ? null : linkLabel || 'Yes',
+    },
     { label: 'Person involved', value: answer(F.contact), people: peopleOf(F.contact) },
     { label: 'Sent', value: request.submittedAt && formatDate(day(request.submittedAt)) },
     {
@@ -347,6 +359,16 @@ export async function RequestDetail({
         title="Ask about this request"
         intro="Ask where it is, who has it, what the brief says or for its files."
         suggestions={['Where is it now?', 'When is the first draft due?', 'Which files are there?']}
+        help={{
+          can: [
+            'Where it is now, who has it and the dates',
+            'What the brief says',
+            'Its files, to open or download',
+            'What was said in its Slack channel and what is still open',
+            'Who is in the Slack channel',
+          ],
+          elsewhere: 'For all your requests at once, use the chat on the overview.',
+        }}
         className="lg:top-[calc(var(--header-h)+1.5rem)] lg:h-[calc(100dvh-var(--header-h)-3rem)] lg:max-h-none"
       />
     </main>

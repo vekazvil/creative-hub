@@ -245,7 +245,9 @@ export function ReviewView({
               )}
               <li>Your request gets a project number.</li>
               {integrations.monday && (
-                <li>The creative team sees it on Monday, with subitems: {subitemsText(type)}.</li>
+                <li>
+                  The creative team sees it on Monday, with subitems: {subitemsText(type, data)}.
+                </li>
               )}
               {integrations.drive && <li>A Drive folder is made with the brief and your files.</li>}
               {integrations.slack && (

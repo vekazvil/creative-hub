@@ -7,17 +7,15 @@
  */
 const GUIDES: Record<string, string[]> = {
   video: [
-    'Ask first where it will run (Purpose and channels), because that decides the lengths and shapes. Offer: Paid social, Organic social, In store or event screens, TV or streaming, Website or YouTube, Internal.',
-    'Social (paid or organic): 9:16 and 4:5, add 1:1 for the feed; :15 and :06; subtitles, most people watch without sound.',
-    'In store or event screens: 16:9, :15 or :30, subtitles because there is often no sound.',
-    'TV or streaming: 16:9, :30 with a :15 cut. Website or YouTube: 16:9, :30 or Longer. Internal or recap: 16:9, Longer.',
-    'Whenever a length over :15 is picked, recommend adding the :15 cut: it is the one most channels take.',
+    'Ask first where it will run, because that decides the lengths and shapes.',
+    'Then suggest the usual set yourself: 16:9, 9:16, 4:5 and 1:1, with the :15 cut as the priority. Social (paid or organic): 9:16 and 4:5, add 1:1 for the feed; :15 and :06. In store or event screens: 16:9, :15 or :30. OTT or TV: 16:9, :30 with a :15 cut. Website or YouTube: 16:9, :30 or Longer.',
+    'Then ask which products appear and whether the footage or assets already exist, and last the on-screen text, music and voice-over in one question.',
   ],
   sell: [
-    'Ask first who uses it, because that decides which product data goes on the sheet.',
-    'Foodservice and distributors need case data: Case GTIN, Units per case, Unit and case dimensions, Cases per pallet. Retail buyers need UPC, Shelf life, Claims and Selling points. Name, Net wt and SKU go on every sheet.',
-    'Recommend the Template "Current new format" and the Page size "US Letter" unless a past project says otherwise.',
-    'For an update, ask for the link to the last version before anything else.',
+    'Ask first who it is for (a retail buyer, foodservice, e-commerce or a named retailer), because that decides which data goes on the sheet.',
+    'Then the format and size: Print PDF or Digital, US Letter unless a past project says otherwise.',
+    'Only for a spec sheet ask which data it must show. Foodservice and distributors need case data (Case GTIN, Units per case, Unit and case dimensions, Cases per pallet); retail buyers need UPC, Shelf life, Claims and Selling points.',
+    'For an update, ask for the link to the previous sheet before anything else.',
   ],
   merch: [
     'Ask first which items (Item and colors), because the print method and the size questions depend on them. Pick them from the item options; an item not on the list goes to Other.',
@@ -27,50 +25,49 @@ const GUIDES: Record<string, string[]> = {
     'Ask whether the item carries a partner brand only when the requester mentions an event partner or sponsor.',
   ],
   social: [
-    'Ask first which platforms, then the placements. Feed posts are 4:5 or 1:1, Story and Reel are 9:16.',
+    'Ask first which platforms, then the placements and how many assets. Feed posts are 4:5 or 1:1, Story and Reel are 9:16.',
+    'Never ask for the caption or the CTA: the creative team writes them. Hashtags and handles are optional.',
+    'Ask for the giveaway details, with the legal checks it needs, only when the request is a giveaway.',
   ],
   ads: [
-    'Ask first which media, because that decides the size, the colour mode and the file formats.',
-    'Print ad: CMYK, 300 dpi and PDF/X. Digital OOH and Paid digital: RGB, 72 dpi, JPG or PNG, and MP4 when it moves. Billboard or OOH: "As in the media kit", sizes differ per board.',
-    'The size and the deadline come from the publisher: ask for the media kit rather than guessing a size. It is attached in the form.',
+    'Ask the publication or placement, then the size and specifications, then the insertion or run dates.',
+    'The size and the specifications come from the media owner: ask for the media kit rather than guessing. It is attached in the form.',
   ],
   pack: [
-    'Ask first the kind of work, because a new SKU and a label update are very different jobs.',
-    'New SKU or Redesign: 2 or 3 design routes, and the full regulatory copy (Nutrition panel, Ingredients, Net wt, UPC). Label update or Mockup only: 1 route, and only the regulatory copy that changes.',
-    'Never guess a label size: it comes from the dieline, which is attached in the form.',
+    'Ask the SKUs first and, for an update, exactly what changes.',
+    'The label size comes from the dieline and the printer or copacker specifications: never guess them. The dieline is attached in the form.',
+    'Always ask whether a legal or compliance check is needed and who approves it: packaging with unclear approval had to be redone.',
+    'The production and print lead time is part of the dates: ask it, and say when the final files date leaves no room for it.',
   ],
   event: [
-    'Ask first which event, then which pieces, because every piece has its own size.',
+    'Ask first the event name, its dates and location, then the items with the size of each, then the ship-by date.',
     'Sizes come from the vendor template or the hardware, never from memory: do not offer sizes unless a past project for the same event states them.',
-    'Events repeat every year: when a past project is for the same event, say what was made then and offer the same pieces.',
+    'The print lead time has to fit before the ship-by date: say so when the dates are too close.',
+    'Events repeat every year: when a past project is for the same event, say what was made then and offer the same items.',
   ],
   deck: [
-    'Ask first the scope, because a polish and a new deck are different amounts of work.',
-    'Polish: keep the structure (Yes) and Light edits to the copy. Full redesign or New deck: the structure can change. Recommend 16:9 unless they present on an old projector.',
-    'For a redesign or a polish, the current deck is needed first; it is attached in the form.',
+    'Ask first the purpose and the audience; the meeting date is the date of this type.',
+    'Then whether an existing deck is the base (it is uploaded in the form) and what to improve: content, images or structure.',
+    'Then how many slides, if they know, and who supplies the content or the structure.',
   ],
   pos: [
-    'Ask first which retailer and stores, then the pieces and how many.',
-    'Print sides: 4/0 for pieces seen from one side (shelf strips, cart signs), 4/4 for pieces seen from both sides (stoppers, hanging signs).',
-    'Size, substrate and caliper come from the supplier quote: ask for it rather than guessing.',
+    'Ask the retailer, the items (shelf talker, shipper, display) with quantities, the size or dieline, the in-store date and who prints it.',
+    'The print lead time has to fit before the in-store date: ask it and say when the dates are too close.',
   ],
   ecom: [
-    'Ask first which retailer or platform, because each one sets its own image size, count and naming.',
-    'Amazon: a white background main image with the product filling most of the frame, 2000 × 2000 px is safe; A+ modules exist only on Amazon. For the other retailers, ask for their image spec rather than guessing.',
-    'Front, Back and Nutrition panel are the usual set for a food listing; Lifestyle and Banners are extra.',
+    'Ask first the retailer or platform, then the list of SKUs or ASINs and the image types: main image, A+ content or attribute thumbnails.',
+    'Ask whether it is a new listing or an update, and which listing: extra thumbnails for an existing listing are an update, not a new brief.',
+    'Ask for any compliance rule of the platform rather than guessing it.',
   ],
   photo: [
-    'Ask first how it is made (Photo shoot, 3D render or AI image), because that decides the time and the cost.',
-    'White or Transparent background for product shots and e-commerce; Scene for lifestyle images.',
-    'Ask early whether the current labels are confirmed, and say why: images made with an old label have to be redone.',
+    'Ask the shots and angles, the background and where the images will be used. The SKUs or UPCs are the products of the request.',
+    'Ask early whether the physical product is available: without it there is no shoot.',
   ],
   email: [
-    'Ask first the email type, then who receives it.',
-    'Hero and Body are in almost every email; a Product grid when it shows several products. 600 px wide is the usual width; JPG, or GIF when something moves.',
+    'Ask only the send date, the list or audience, and the links. The requester often writes the copy and needs one hero image.',
   ],
   print: [
-    'Ask first the format and page count, because the size and the print specs follow from it.',
-    'For coupons ask the offers, values, expiry and terms together: one is useless without the others.',
+    'Ask the format and page count and the quantity. For coupons ask the offers, values, expiry and terms together.',
   ],
   brand: [
     'Ask first the scope, then have them list every piece they expect back: this kind of work goes wrong when the deliverables are vague.',
@@ -79,7 +76,7 @@ const GUIDES: Record<string, string[]> = {
     'Ask first which site or product, then what the first version must do. Keep them to the first version, not the whole wish list.',
   ],
   campaign: [
-    'Ask first the business context (why now), then the channels, because the channels decide which pieces the campaign needs.',
+    'Ask once, for the whole campaign: the business necessity (why now) and the strategy.',
     'Each channel becomes its own piece with its own short form later; here ask only what holds for the whole campaign.',
   ],
 };

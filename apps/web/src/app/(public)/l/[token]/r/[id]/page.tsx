@@ -51,7 +51,7 @@ export default async function PublicRequestPage({
         skus={await getSkuProducts()}
         save={savePublicDraft.bind(null, token, id)}
         steps={PUBLIC_STEPS(base, { path, id })}
-        stepIndex={2}
+        stepIndex={1}
         reviewHref={`${base}/r/${id}/review`}
         changeTypeHref={`${base}/${path}`}
         assist={
