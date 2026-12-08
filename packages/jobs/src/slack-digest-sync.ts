@@ -17,7 +17,7 @@ import {
   type DigestMessage,
 } from '@creative-hub/core';
 import { schema, type Database } from '@creative-hub/db';
-import { and, asc, eq, isNotNull, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 
 const { requests, operations, projects, slackDigests } = schema;
 
@@ -33,13 +33,24 @@ const TEXT_MAX = 1500;
  * the messages people wrote since the last read, thread replies included, are folded into a
  * running summary with what is still open. The assistants use it as context, so nobody has to
  * retell the conversation. Sent requests only; a cancelled one is left alone.
+ *
+ * With `requestIds` only those requests are read: an assistant does that right before it answers
+ * about one project, so it does not wait for the daily run. `staleMs` then skips a channel that
+ * was read that recently.
  */
 export async function syncSlackDigests(
   db: Database,
   ai: AiClient,
-  opts: { limit?: number; budgetMs?: number; onUsage?: (usage: AiUsage) => unknown } = {},
+  opts: {
+    limit?: number;
+    budgetMs?: number;
+    onUsage?: (usage: AiUsage) => unknown;
+    requestIds?: readonly string[];
+    staleMs?: number;
+  } = {},
 ): Promise<{ read: number; summarized: number; off?: boolean }> {
   if (!process.env.SLACK_BOT_TOKEN || ai.isFake) return { read: 0, summarized: 0, off: true };
+  if (opts.requestIds && !opts.requestIds.length) return { read: 0, summarized: 0 };
   const until = Date.now() + (opts.budgetMs ?? 45_000);
   const due = await db
     .select({
@@ -61,7 +72,18 @@ export async function syncSlackDigests(
     )
     .leftJoin(projects, eq(projects.requestId, requests.id))
     .leftJoin(slackDigests, eq(slackDigests.requestId, requests.id))
-    .where(notInArray(requests.status, ['draft', 'cancelled']))
+    .where(
+      and(
+        notInArray(requests.status, ['draft', 'cancelled']),
+        opts.requestIds ? inArray(requests.id, [...opts.requestIds]) : undefined,
+        opts.staleMs
+          ? or(
+              isNull(slackDigests.checkedAt),
+              lt(slackDigests.checkedAt, new Date(Date.now() - opts.staleMs)),
+            )
+          : undefined,
+      ),
+    )
     // Never read first, then the one read longest ago.
     .orderBy(sql`${slackDigests.checkedAt} asc nulls first`, asc(requests.createdAt))
     .limit(opts.limit ?? MAX_CHANNELS);

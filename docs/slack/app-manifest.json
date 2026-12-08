@@ -24,6 +24,8 @@
         "users:read.email",
         "channels:history",
         "groups:history",
+        "channels:read",
+        "groups:read",
         "files:write"
       ]
     }

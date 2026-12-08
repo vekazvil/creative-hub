@@ -50,14 +50,36 @@ export function digestTranscript(messages: readonly DigestMessage[]): string {
     .join('\n');
 }
 
-/** The digest as lines for an assistant's context; empty when there is none. */
+/**
+ * The channel's first message is written by this app from the request itself, so an assistant
+ * that has the request's facts can say what it contains without the message being read back.
+ */
+const SLACK_KICKOFF_NOTE =
+  'The channel opens with an automatic kickoff message from Creative Hub, built from this request: project number and title, type of work, brand, priority, first draft and final dates, the objective and key message of the brief, links to the Monday item, the Drive folder, the brief (Google Doc) and the request, who requested it and the person involved, with the brief attached as a PDF. Asked what it says, answer from the request facts you have and say it is the automatic message.';
+
+/**
+ * The digest as lines for an assistant's context; empty when the channel was never read. A
+ * channel that was read and has no message from a person says so, with when it was read, so
+ * the assistant can tell "nobody wrote yet" from "I cannot see Slack".
+ */
 export function slackDigestLines(d: {
   summary: string | null;
   open: readonly string[] | null;
+  checkedAt?: Date | null;
 }): string[] {
-  if (!d.summary) return [];
+  const read = d.checkedAt
+    ? ` (channel last read ${d.checkedAt.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Chicago' })} Texas time)`
+    : '';
+  if (!d.summary)
+    return d.checkedAt
+      ? [
+          `Slack: the project channel was read${read} and nobody has written there yet.`,
+          SLACK_KICKOFF_NOTE,
+        ]
+      : [];
   return [
-    `Slack conversation so far: ${d.summary}`,
+    `Slack conversation so far${read}: ${d.summary}`,
     ...(d.open?.length ? [`Still open on Slack: ${d.open.join('; ')}`] : []),
+    ...(d.checkedAt ? [SLACK_KICKOFF_NOTE] : []),
   ];
 }

@@ -168,6 +168,21 @@ export async function readSlackChannel(channelId: string, oldestTs?: string | nu
 }
 
 /**
+ * Read only: one message of a channel by its timestamp, e.g. the kickoff message the app posted
+ * itself; null when it is gone. Same scopes as `readSlackChannel`.
+ */
+export async function readSlackMessage(channelId: string, ts: string) {
+  const d = await slackCall<{ messages?: SlackChannelMessage[] }>('conversations.history', {
+    channel: channelId,
+    oldest: ts,
+    latest: ts,
+    inclusive: true,
+    limit: '1',
+  });
+  return d.messages?.find((m) => m.ts === ts) ?? null;
+}
+
+/**
  * Read only: the replies in one thread (without the message that started it), oldest first.
  * Same scopes as `readSlackChannel`.
  */
@@ -178,6 +193,39 @@ export async function readSlackThread(channelId: string, threadTs: string, limit
     limit: String(limit),
   });
   return (d.messages ?? []).filter((m) => m.ts !== threadTs);
+}
+
+/**
+ * Read only: the names of the people in a channel right now, apps left out. Needs
+ * `channels:read` (public) or `groups:read` (private); null when the bot lacks that right.
+ */
+export async function readSlackChannelPeople(channelId: string): Promise<string[] | null> {
+  let ids: string[];
+  try {
+    const d = await slackCall<{ members?: string[] }>('conversations.members', {
+      channel: channelId,
+      limit: '200',
+    });
+    ids = d.members ?? [];
+  } catch (error) {
+    if (error instanceof SlackError && error.code === 'missing_scope') return null;
+    throw error;
+  }
+  const people = await Promise.all(
+    ids.slice(0, 60).map(async (user) => {
+      const d = await slackCall<{
+        user: {
+          is_bot?: boolean;
+          real_name?: string;
+          name?: string;
+          profile?: { display_name?: string };
+        };
+      }>('users.info', { user }).catch(() => null);
+      if (!d || d.user.is_bot) return null;
+      return d.user.real_name || d.user.profile?.display_name || d.user.name || null;
+    }),
+  );
+  return people.filter((name): name is string => !!name);
 }
 
 /** A person's name as shown in Slack; null when Slack does not know the id. */

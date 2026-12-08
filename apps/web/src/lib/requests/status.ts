@@ -8,6 +8,7 @@ import {
   statusLookupSchema,
   statusReplySchema,
   type OtherRequest,
+  plainSlackText,
   slackDigestLines,
   teamStatusForAssistant,
   teamStatusLine,
@@ -20,7 +21,7 @@ import {
 import { schema } from '@creative-hub/db';
 import { and, asc, count, desc, eq, gt, inArray, isNull, ne, type SQL } from 'drizzle-orm';
 
-import { listDriveFiles } from '@creative-hub/connectors';
+import { listDriveFiles, readSlackChannelPeople, readSlackMessage } from '@creative-hub/connectors';
 
 import { getAiClient, logAiCall } from '../ai';
 import { latestApproval } from '../approvals';
@@ -28,7 +29,7 @@ import { getApprovers } from '../approvers';
 import { getBrands } from '../brands';
 import { getDb } from '../db';
 import { env } from '../env';
-import { freshTeamStatus } from '../jobs';
+import { freshSlackDigest, freshTeamStatus } from '../jobs';
 import { placesFromOperations, readFormData } from './data';
 
 const {
@@ -164,6 +165,7 @@ async function loadTracked(where: SQL, detailedCount: number): Promise<TrackedRe
             requestId: slackDigests.requestId,
             summary: slackDigests.summary,
             open: slackDigests.open,
+            checkedAt: slackDigests.checkedAt,
           })
           .from(slackDigests)
           .where(inArray(slackDigests.requestId, detailed))
@@ -293,6 +295,74 @@ export async function listStatusMessages(email: string, requestId?: string) {
     .limit(200);
 }
 
+/** The kickoff message does not change once posted, so it is read from Slack once. */
+const kickoffs = new Map<string, string>();
+
+/** The text of the message the app posted when it opened the project's Slack channel. */
+async function kickoffText(requestId: string): Promise<string | null> {
+  if (kickoffs.has(requestId)) return kickoffs.get(requestId)!;
+  if (!process.env.SLACK_BOT_TOKEN) return null;
+  try {
+    const steps = await getDb()
+      .select({ operation: operations.operation, externalId: operations.externalId })
+      .from(operations)
+      .where(
+        and(
+          eq(operations.requestId, requestId),
+          inArray(operations.operation, ['slack.channel', 'slack.post']),
+          eq(operations.status, 'succeeded'),
+        ),
+      );
+    const channel = steps.find((s) => s.operation === 'slack.channel')?.externalId;
+    const ts = steps.find((s) => s.operation === 'slack.post')?.externalId;
+    if (!channel || !ts) return null;
+    const message = await readSlackMessage(channel, ts);
+    const text = message?.text ? plainSlackText(message.text, new Map()).slice(0, 2000) : '';
+    if (!text) return null;
+    kickoffs.set(requestId, text);
+    return text;
+  } catch (error) {
+    console.error('kickoff message not read', error);
+    return null;
+  }
+}
+
+/**
+ * Who is in the project's Slack channel, as a line for the assistant: the members right now
+ * when the bot may read them, else the people the app invited when it opened the channel.
+ */
+async function channelPeopleLine(requestId: string): Promise<string | null> {
+  if (!process.env.SLACK_BOT_TOKEN) return null;
+  try {
+    const steps = await getDb()
+      .select({
+        operation: operations.operation,
+        externalId: operations.externalId,
+        response: operations.response,
+      })
+      .from(operations)
+      .where(
+        and(
+          eq(operations.requestId, requestId),
+          inArray(operations.operation, ['slack.channel', 'slack.invite']),
+          eq(operations.status, 'succeeded'),
+        ),
+      );
+    const channel = steps.find((s) => s.operation === 'slack.channel')?.externalId;
+    if (!channel) return null;
+    const now = await readSlackChannelPeople(channel);
+    if (now)
+      return `people in the Slack channel right now (${now.length}): ${now.join(', ') || 'nobody'}`;
+    const invited = steps.find((s) => s.operation === 'slack.invite')?.response?.invited;
+    return Array.isArray(invited) && invited.length
+      ? `people Creative Hub invited to the Slack channel when it opened it (${invited.length}; who joined or left since cannot be read): ${invited.join(', ')}`
+      : null;
+  } catch (error) {
+    console.error('channel people not read', error);
+    return null;
+  }
+}
+
 /**
  * Answers one question and keeps both messages. With `requestId` the chat is about that request
  * only (the caller has checked the person may see it); without, about all the person's requests.
@@ -322,7 +392,11 @@ export async function askStatus(
   const ai = getAiClient();
   if (ai.isFake) return { ok: false, error: 'The assistant isn’t connected right now.' };
 
-  await freshTeamStatus(requestId ? [requestId] : await trackedRequestIds(email));
+  // On one request's page the chat also reads its Slack channel now, not only once a day.
+  await Promise.all([
+    freshTeamStatus(requestId ? [requestId] : await trackedRequestIds(email)),
+    requestId ? freshSlackDigest([requestId]) : undefined,
+  ]);
   const [tracked, history, others] = await Promise.all([
     requestId
       ? getTrackedRequest(requestId).then(async (r) =>
@@ -338,6 +412,21 @@ export async function askStatus(
     requestId ? listOtherRequests(email, requestId) : [],
   ]);
   if (requestId && !tracked.length) return { ok: false, error: 'This request was not found.' };
+  // On one request's page: what the app itself posted in the project channel, word for word.
+  // And who is in that channel.
+  const [kickoff, channelPeople] = requestId
+    ? await Promise.all([kickoffText(requestId), channelPeopleLine(requestId)])
+    : [null, null];
+  if (tracked[0] && (kickoff || channelPeople))
+    tracked[0].details = [
+      ...(tracked[0].details ?? []),
+      ...(channelPeople ? [channelPeople] : []),
+      ...(kickoff
+        ? [
+            `the automatic kickoff message Creative Hub posted in the Slack channel, in full: "${kickoff}"`,
+          ]
+        : []),
+    ];
   // Older answers may hold Drive links; the model copies what it sees, so it sees app links.
   const current = requestId ? tracked[0] : undefined;
   const toApp = (text: string) =>

@@ -7,10 +7,11 @@ import {
   refreshTeamStatuses,
   summarizeSlackNotices,
   summarizeTeamComments,
+  syncSlackDigests,
 } from '@creative-hub/jobs';
 import { after } from 'next/server';
 
-import { getAiClient } from './ai';
+import { getAiClient, logAiCall } from './ai';
 import { getDb } from './db';
 import { notifyFromTeamStatus } from './notify';
 
@@ -93,4 +94,32 @@ export async function freshSlackActivity(requestIds: string[]) {
       console.error('slack notice summaries failed', error);
     }
   });
+}
+
+/** A channel read this recently is not read again for the next question. */
+const SLACK_DIGEST_FRESH_MS = 60_000;
+/** How long an answer waits for Slack and the new summary before using the stored one. */
+const SLACK_DIGEST_WAIT_MS = 8_000;
+
+/**
+ * Right before an assistant answers about these projects: reads what people wrote in their
+ * Slack channels since the last read and folds it into the stored summary (read only), so the
+ * answer does not wait for the daily run. A few projects at most; a slow read finishes after
+ * the response and serves the next question.
+ */
+export async function freshSlackDigest(requestIds: string[]) {
+  if (!requestIds.length || !process.env.SLACK_BOT_TOKEN) return;
+  const read = syncSlackDigests(getDb(), getAiClient(), {
+    requestIds: requestIds.slice(0, 3),
+    staleMs: SLACK_DIGEST_FRESH_MS,
+    budgetMs: SLACK_DIGEST_WAIT_MS,
+    onUsage: (usage) => logAiCall(usage, 'system', 'slack_digest'),
+  }).catch((error) => {
+    console.error('slack digest refresh failed', error);
+  });
+  const waited = await Promise.race([
+    read.then(() => true),
+    new Promise<false>((resolve) => setTimeout(() => resolve(false), SLACK_DIGEST_WAIT_MS)),
+  ]);
+  if (!waited) after(() => read);
 }

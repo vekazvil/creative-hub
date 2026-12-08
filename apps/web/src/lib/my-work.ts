@@ -21,6 +21,7 @@ import { and, asc, count, desc, eq, gt, inArray } from 'drizzle-orm';
 
 import { getAiClient, logAiCall } from './ai';
 import { getDb } from './db';
+import { freshSlackDigest } from './jobs';
 import { roleOf, type Role } from './roles';
 
 const { workMessages, operations, slackDigests } = schema;
@@ -140,6 +141,7 @@ async function slackContext(itemIds: string[]): Promise<Map<string, string[]>> {
       itemId: operations.externalId,
       summary: slackDigests.summary,
       open: slackDigests.open,
+      checkedAt: slackDigests.checkedAt,
     })
     .from(operations)
     .innerJoin(slackDigests, eq(slackDigests.requestId, operations.requestId))
@@ -186,8 +188,17 @@ export async function askWork(
   try {
     const view = await loadWork(user);
     const visible = view.all ?? view.tasks;
-    const slack = await slackContext(visible.map((t) => t.id));
     const focus = topicId ? visible.find((t) => t.id === topicId) : undefined;
+    // The task in focus: its Slack channel is read now, not only once a day.
+    if (focus) {
+      const [made] = await db
+        .select({ requestId: operations.requestId })
+        .from(operations)
+        .where(and(eq(operations.operation, 'monday.item'), eq(operations.externalId, focus.id)))
+        .limit(1);
+      if (made) await freshSlackDigest([made.requestId]);
+    }
+    const slack = await slackContext(visible.map((t) => t.id));
     const history = await db
       .select({ role: workMessages.role, content: workMessages.content })
       .from(workMessages)
