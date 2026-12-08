@@ -98,26 +98,28 @@ export function UserMenu({
               <Link2 /> Public links
             </Link>
           </DropdownMenuItem>
-          {admin && (
-            <>
-              <DropdownMenuItem asChild className={item}>
-                <Link href="/people">
-                  <UserCheck /> People
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild className={item}>
-                <Link href="/merch">
-                  <Shirt /> Merch items
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild className={item}>
-                <Link href="/feedback">
-                  <MessageSquareText /> Feedback
-                </Link>
-              </DropdownMenuItem>
-            </>
-          )}
         </DropdownMenuGroup>
+        {/* The lists admins manage live here on every screen, so the bar stays short. */}
+        {admin && (
+          <DropdownMenuGroup>
+            <DropdownMenuSeparator className="mx-1" />
+            <DropdownMenuItem asChild className={item}>
+              <Link href="/people">
+                <UserCheck /> People
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className={item}>
+              <Link href="/merch">
+                <Shirt /> Merch items
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className={item}>
+              <Link href="/feedback">
+                <MessageSquareText /> Feedback
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        )}
         <DropdownMenuSeparator className="mx-1" />
         <DropdownMenuItem
           className={item}
