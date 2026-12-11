@@ -155,7 +155,7 @@ function FileBlock({ href }: { href: string }) {
  * The assistant's answer as readable text: a sentence, then one fact per line. Lines that
  * start with "- " become a list; everything else stays a paragraph.
  */
-function Formatted({ text }: { text: string }) {
+export function Formatted({ text }: { text: string }) {
   const blocks: { list: boolean; lines: string[]; file?: string }[] = [];
   for (const raw of text.split('\n')) {
     const line = raw.trim();

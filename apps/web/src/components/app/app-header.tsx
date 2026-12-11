@@ -2,6 +2,8 @@ import { Plus } from 'lucide-react';
 import Link from 'next/link';
 
 import { Logo } from '@/components/brand/logo';
+import { NotificationBell } from '@/components/notifications/notification-bell';
+import type { NotificationView } from '@/components/notifications/notification-row';
 
 import { NavLink } from './nav-link';
 import { UserMenu } from './user-menu';
@@ -10,12 +12,15 @@ export function AppHeader({
   user,
   toApprove = 0,
   admin = false,
+  notifications,
 }: {
   user: { name: string; email: string };
   /** Admins also get the lists they manage (People, Merch items, Feedback) in the account menu. */
   admin?: boolean;
   /** Urgent requests waiting for a decision, shown on the To approve link. */
   toApprove?: number;
+  /** The bell's starting state: unread count and the newest notifications. */
+  notifications: { unread: number; items: NotificationView[] };
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-background/90 backdrop-blur-xl backdrop-saturate-150 dark:border-white/10">
@@ -42,7 +47,7 @@ export function AppHeader({
             )}
           </NavLink>
         </nav>
-        <div className="ml-auto flex shrink-0 items-center gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           <Link
             href="/links?new=1"
             className="group hidden h-9 items-center gap-2 rounded-full bg-primary py-1 pr-1 pl-1 text-[13.5px] font-medium whitespace-nowrap text-primary-foreground shadow-[0_1px_2px_rgb(0_113_227/0.25)] transition-all duration-200 ease-(--ease-apple) hover:bg-primary/90 hover:shadow-[0_4px_14px_-4px_rgb(0_113_227/0.5)] focus-visible:ring-4 focus-visible:ring-ring/25 focus-visible:outline-none active:scale-[0.97] md:inline-flex lg:pr-4"
@@ -52,6 +57,10 @@ export function AppHeader({
             </span>
             <span className="sr-only lg:not-sr-only">New public link</span>
           </Link>
+          <NotificationBell
+            initialUnread={notifications.unread}
+            initialItems={notifications.items}
+          />
           <UserMenu user={user} admin={admin} />
         </div>
       </div>

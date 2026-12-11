@@ -12,7 +12,6 @@ import {
 } from '@creative-hub/core';
 import {
   ArrowRight,
-  ArrowUp,
   ChevronRight,
   FileCheck2,
   FileText,
@@ -23,18 +22,24 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition, type RefObject } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
 import { LogoMark } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
-import { appendSpoken, VoiceButton } from '@/components/request/voice-button';
 import { cn } from '@/lib/utils';
 
-import type { ChatListItem } from '@/lib/chats';
-
 import { deleteChat, openFormFromChat, sendChatMessage } from './actions';
-import { ChatSidebar, ChatSidebarSpacer, MobileChats } from './chat-sidebar';
+import {
+  ChatSidebar,
+  ChatSidebarSpacer,
+  MobileChats,
+  useSidebarData,
+  type SidebarData,
+  type SidebarProps,
+} from './chat-sidebar';
+import { Composer } from './composer';
+import { renameChatAction } from './project-actions';
 import { QuestionCards } from './question-cards';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -67,7 +72,7 @@ export function Chat({
   initialMessages = [],
   initialState,
   initialReady = false,
-  chats: initialChats,
+  sidebar: initialSidebar,
 }: {
   firstName: string;
   brands: Brand[];
@@ -78,12 +83,12 @@ export function Chat({
   initialMessages?: Msg[];
   initialState?: IntakeState;
   initialReady?: boolean;
-  /** The owner's chats, for the list on the side. */
-  chats: ChatListItem[];
+  /** Projects and chats for the list on the side. */
+  sidebar: SidebarData;
 }) {
   const router = useRouter();
   const [chatId, setChatId] = useState(initialChatId);
-  const [chatList, setChatList] = useState(initialChats);
+  const side = useSidebarData(initialSidebar);
   const [messages, setMessages] = useState<Msg[]>(initialMessages);
   const [state, setState] = useState<IntakeState>(initialState ?? emptyIntakeState());
   const [ready, setReady] = useState(initialReady);
@@ -152,7 +157,7 @@ export function Chat({
       // Saved now: give the chat its own address so a refresh or the back button finds it.
       window.history.replaceState(null, '', `/chat/${res.chatId}`);
     }
-    setChatList((list) => [
+    side.setIntake((list) => [
       {
         id: res.chatId,
         title: res.title,
@@ -191,10 +196,24 @@ export function Chat({
   }
 
   async function remove(id: string) {
-    setChatList((list) => list.filter((c) => c.id !== id));
+    side.setIntake((list) => list.filter((c) => c.id !== id));
     await deleteChat(id);
     if (id === chatId) reset();
   }
+
+  const sidebar: SidebarProps = {
+    data: side.data,
+    active: { chatId },
+    onDeleteIntake: (id) => void remove(id),
+    onDeleteProjectChat: (id) => {
+      side.removeProjectChat(id);
+      void deleteChat(id);
+    },
+    onRenameProjectChat: (id, title) => {
+      side.renameProjectChat(id, title);
+      void renameChatAction(id, title);
+    },
+  };
 
   const composer = (
     <Composer
@@ -223,8 +242,8 @@ export function Chat({
   );
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-var(--header-h)-var(--footer-h)-1px)] max-w-6xl gap-4 px-4 py-4 sm:px-6 sm:py-6">
-      <ChatSidebar chats={chatList} activeId={chatId} onDelete={remove} />
+    <main className="mx-auto flex h-[calc(100dvh-var(--header-h)-var(--footer-h)-1px)] max-w-6xl gap-4 px-4 py-4 sm:px-6 sm:py-6 2xl:max-w-7xl">
+      <ChatSidebar {...sidebar} />
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Soft blue light at the top, blurred so it has no edges */}
         <div
@@ -235,7 +254,7 @@ export function Chat({
         {!started ? (
           <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-1 py-10 sm:px-2">
             <div className="absolute top-0 left-0 lg:hidden">
-              <MobileChats chats={chatList} activeId={chatId} onDelete={remove} />
+              <MobileChats {...sidebar} />
             </div>
             <motion.div
               initial={{ opacity: 0, y: 12 }}
@@ -294,7 +313,7 @@ export function Chat({
           <>
             {/* Brief status */}
             <div className="relative flex items-center gap-3 px-1 py-2 sm:px-2">
-              <MobileChats chats={chatList} activeId={chatId} onDelete={remove} />
+              <MobileChats {...sidebar} />
               <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
                 <Status on={!!type} label={type ? type.name : 'Working out the type'} />
                 <span className="text-muted-foreground/40">/</span>
@@ -484,69 +503,6 @@ function BriefCard({
         </Button>
       </div>
     </div>
-  );
-}
-
-function Composer({
-  inputRef,
-  value,
-  onChange,
-  onSend,
-  disabled,
-  placeholder,
-}: {
-  inputRef: RefObject<HTMLTextAreaElement | null>;
-  value: string;
-  onChange: (v: string) => void;
-  onSend: () => void;
-  disabled: boolean;
-  placeholder: string;
-}) {
-  const canSend = !!value.trim() && !disabled;
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSend();
-      }}
-      className="rounded-[26px] bg-background p-2 shadow-[0_0_0_1px_rgb(0_0_0/0.07),0_2px_4px_rgb(0_0_0/0.03),0_12px_32px_-8px_rgb(0_0_0/0.12)] transition-shadow duration-300 focus-within:shadow-[0_0_0_1px_rgb(0_113_227/0.45),0_0_0_5px_rgb(0_113_227/0.10),0_12px_32px_-8px_rgb(0_0_0/0.14)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.12)]"
-    >
-      <label htmlFor="chat-input" className="sr-only">
-        Message Creative Hub
-      </label>
-      <div className="flex items-end gap-2">
-        <textarea
-          ref={inputRef}
-          id="chat-input"
-          rows={1}
-          value={value}
-          autoFocus
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              onSend();
-            }
-          }}
-          placeholder={placeholder}
-          className="block max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-[16px] leading-6 outline-none placeholder:text-muted-foreground/60"
-        />
-        <VoiceButton onText={(spoken) => onChange(appendSpoken(value, spoken))} />
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label="Send"
-          className={cn(
-            'flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 ease-(--ease-apple)',
-            canSend
-              ? 'bg-foreground text-background hover:scale-105 active:scale-95'
-              : 'bg-secondary text-muted-foreground/60',
-          )}
-        >
-          <ArrowUp className="size-5" strokeWidth={2.25} />
-        </button>
-      </div>
-    </form>
   );
 }
 

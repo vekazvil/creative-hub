@@ -167,8 +167,12 @@ export async function findMondayUserIds(emails: string[]) {
   return new Map(d.users.map((u) => [u.email.toLowerCase(), Number(u.id)]));
 }
 
+type Col2 = { text: string | null; column: { title: string } };
+
 export interface MondayItemRead {
   id: string;
+  /** The item's name as shown on the board. */
+  name: string;
   groupTitle: string;
   /** Column text by column title, as shown on the board. */
   columns: Record<string, string>;
@@ -180,6 +184,8 @@ export interface MondayItemRead {
   timeTracking: { seconds: number; running: boolean } | null;
   /** Newest first. Author null for automations. */
   updates: { id: string; at: string; author: string | null; text: string }[];
+  /** The item's steps, with the label of their status column. */
+  subitems: { id: string; name: string; status: string | null }[];
 }
 
 /** Read only: group, column texts and latest updates of up to 100 items. */
@@ -188,6 +194,7 @@ export async function readMondayItems(itemIds: string[]): Promise<MondayItemRead
   const d = await mondayQuery<{
     items: {
       id: string;
+      name: string;
       group: { title: string } | null;
       column_values: {
         text: string | null;
@@ -203,13 +210,15 @@ export async function readMondayItems(itemIds: string[]): Promise<MondayItemRead
         text_body: string | null;
         creator: { name: string } | null;
       }[];
+      subitems?: { id: string; name: string; column_values: Col2[] }[] | null;
     }[];
   }>(
-    `query($i:[ID!]){ items(ids:$i, limit:100){ id group{ title } column_values{ text column{ title } ... on TimeTrackingValue { duration running } ... on StatusValue { label_style{ color } } ... on PeopleValue { persons_and_teams{ id kind } } } updates(limit:10){ id created_at text_body creator{ name } } } }`,
+    `query($i:[ID!]){ items(ids:$i, limit:100){ id name group{ title } column_values{ text column{ title } ... on TimeTrackingValue { duration running } ... on StatusValue { label_style{ color } } ... on PeopleValue { persons_and_teams{ id kind } } } updates(limit:10){ id created_at text_body creator{ name } } subitems{ id name column_values{ text column{ title } } } } }`,
     { i: itemIds.slice(0, 100) },
   );
   return d.items.map((it) => ({
     id: it.id,
+    name: it.name,
     groupTitle: it.group?.title ?? '',
     columns: Object.fromEntries(it.column_values.map((c) => [c.column.title, c.text ?? ''])),
     statusColors: Object.fromEntries(
@@ -238,6 +247,11 @@ export async function readMondayItems(itemIds: string[]): Promise<MondayItemRead
       at: u.created_at,
       author: u.creator?.name ?? null,
       text: u.text_body ?? '',
+    })),
+    subitems: (it.subitems ?? []).map((sub) => ({
+      id: sub.id,
+      name: sub.name,
+      status: sub.column_values.find((c) => /status/i.test(c.column.title))?.text?.trim() || null,
     })),
   }));
 }

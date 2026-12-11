@@ -15,3 +15,5 @@ export * from './slack-activity';
 export * from './settings';
 export * from './feedback';
 export * from './slack-digest';
+export * from './notifications';
+export * from './board-tasks';

@@ -7,6 +7,7 @@ import { getBrands } from '@/lib/brands';
 import { formAssistAvailable, formAssistHistory } from '@/lib/form-assist';
 import { withMerchCatalog } from '@/lib/merch-catalog';
 import { freshPastWork, getTimingFor } from '@/lib/past-work';
+import { canSeeProject, itemOfRequest } from '@/lib/project-chats';
 import { freshSkus, getSkuProducts } from '@/lib/skus';
 import { getOwnRequest } from '@/lib/requests/data';
 import { requireSession } from '@/lib/session';
@@ -43,6 +44,13 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
     );
   }
 
+  // Its project in the Chat tab, once the Monday item exists and the person may see it.
+  const itemId = await itemOfRequest(id);
+  const projectChatHref =
+    itemId && (await canSeeProject({ email: user.email, name: user.name }, itemId))
+      ? `/chat/p/${itemId}`
+      : undefined;
+
   return (
     <RequestDetail
       request={request}
@@ -53,6 +61,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       ask={askAboutRequest.bind(null, id)}
       back={{ href: '/requests', label: 'My requests' }}
       startHref="/requests/new"
+      projectChatHref={projectChatHref}
     />
   );
 }

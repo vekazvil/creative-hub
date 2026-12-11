@@ -21,6 +21,7 @@ import { getApprovers } from './approvers';
 import { getBrands, suggestBrandName } from './brands';
 import { getMerchCatalog } from './merch-catalog';
 import { freshPastWork, getTypeTiming, pastProjectsForChat } from './past-work';
+import { getSkuProducts } from './skus';
 
 export interface IntakeTurnResult {
   state: IntakeState;
@@ -47,7 +48,11 @@ export async function runIntakeTurn(opts: {
   let state: IntakeState = { ...opts.state, merch: await getMerchCatalog() };
   const ai = getAiClient();
   const today = todayInTexas();
-  const [brands, approvers] = await Promise.all([getBrands(), getApprovers()]);
+  const [brands, approvers, skus] = await Promise.all([
+    getBrands(),
+    getApprovers(),
+    getSkuProducts(),
+  ]);
   const unknownBrands = new Set<string>();
   const baseNotes = opts.notes ?? [];
 
@@ -81,7 +86,7 @@ export async function runIntakeTurn(opts: {
     return res.data;
   };
   const apply = (t: Awaited<ReturnType<typeof ask>>) => {
-    const res = applyIntakeTurn(state, t, brands, approvers);
+    const res = applyIntakeTurn(state, t, brands, approvers, skus);
     res.unknownBrands.forEach((b) => unknownBrands.add(b));
     if (opts.fixedType) res.state.workType = opts.fixedType;
     return res.state;
@@ -98,7 +103,7 @@ export async function runIntakeTurn(opts: {
   // A brand name we don't know: ask once more so the reply says so instead of pretending.
   if (unknownBrands.size && !ai.isFake) {
     turn = await ask(state, [...unknownBrands].map(unknownBrandNote));
-    state = applyIntakeTurn(state, turn, brands, approvers).state;
+    state = applyIntakeTurn(state, turn, brands, approvers, skus).state;
     if (opts.fixedType) state.workType = opts.fixedType;
   }
   const reply = formatReply(turn.reply);

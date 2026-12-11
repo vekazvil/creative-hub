@@ -14,6 +14,8 @@ export const teamStatuses = pgTable('team_statuses', {
   /** `TeamPhase`: planning, production, waiting_on_you, review, on_hold, delivered, cancelled. */
   phase: text().notNull(),
   groupTitle: text(),
+  /** The item's name on the board, e.g. "01.08 – LC – Holiday banner"; the team may rename it. */
+  itemName: text(),
   statusLabel: text(),
   /** Names in "🙋 Responsible". */
   people: text().array().notNull().default([]),
@@ -35,5 +37,12 @@ export const teamStatuses = pgTable('team_statuses', {
   /** One-sentence summary of `lastComment`, and which comment it was made from. */
   commentSummary: text(),
   summaryOfCommentId: text(),
+  /**
+   * Everything people notice on the item at the last read (`ItemWatch` in core): name, group,
+   * status, priority, people, dates and steps. A change since is one "updated on Monday".
+   */
+  watch: jsonb().$type<Record<string, unknown>>(),
+  /** When the work became delivered or cancelled; followed for 30 days after, then let go. */
+  closedAt: timestamp({ withTimezone: true }),
   syncedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });

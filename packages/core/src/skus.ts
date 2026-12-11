@@ -1,4 +1,10 @@
-import { normalizeBrandText } from './forms/brands';
+import {
+  brandCodes,
+  findBrand,
+  MULTI_BRAND_CODE,
+  normalizeBrandText,
+  type Brand,
+} from './forms/brands';
 
 /**
  * Products from Brandfolder (read only): every asset there carries a Brand and a SKU field.
@@ -159,4 +165,80 @@ export function findSkuLine(products: readonly SkuProduct[], line: string): SkuP
   const m = /^(\S+) · .*\(([^()]+)\)$/.exec(line);
   if (!m) return undefined;
   return products.find((p) => p.sku === m[1] && p.brand === m[2]);
+}
+
+/**
+ * The products a request may name: those of its brand and co-brands, as the picker lists them.
+ * Every product while no brand is picked, or with Multi-Brand.
+ */
+export function skusOfRequest(
+  products: readonly SkuProduct[],
+  brands: readonly Brand[],
+  brandValue: string | readonly string[] | undefined,
+  coBrands?: string | readonly string[],
+): readonly SkuProduct[] {
+  const codes = brandCodes(brandValue);
+  if (!codes.length || codes.includes(MULTI_BRAND_CODE)) return products;
+  const own = codes.flatMap((c) => {
+    const b = findBrand(brands, c);
+    return b ? [b.name, ...b.aliases] : [];
+  });
+  const co = [coBrands ?? []].flat().flatMap((v) => v.split(/[,;\n]/));
+  const names = matchSkuBrands(
+    [...own, ...co].map((n) => n.trim()).filter(Boolean),
+    skuBrands(products).map((b) => b.brand),
+  );
+  return products.filter((p) => names.includes(p.brand));
+}
+
+/**
+ * The one product these words stand for: a picked line, its SKU, its name, or the only product
+ * the words find. Undefined when nothing or more than one fits, so nothing is guessed.
+ */
+export function matchSku(products: readonly SkuProduct[], said: string): SkuProduct | undefined {
+  const line = findSkuLine(products, said.trim());
+  if (line) return line;
+  const q = normalizeBrandText(said);
+  if (!q) return undefined;
+  const exact =
+    products.find((p) => normalizeBrandText(p.sku) === q) ??
+    products.find((p) => normalizeBrandText(p.name) === q) ??
+    products.find((p) => normalizeBrandText(`${p.sku} ${p.name}`) === q);
+  if (exact) return exact;
+  if (q.length < 3) return undefined;
+  const hits = searchSkus(products, said, [], 2);
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
+/**
+ * A products answer from the chat or the notes, as the lines the picker stores: each product
+ * found in the list becomes its picked line; what is not found stays as the words given.
+ * "chipotle 6 10", also when it arrives as three values, is the product "Chipotle 6 10".
+ */
+export function resolveProductAnswer(
+  products: readonly SkuProduct[],
+  values: readonly string[],
+): string[] {
+  const said = values.map((v) => v.trim()).filter(Boolean);
+  if (!products.length) return said;
+  const one = (text: string) => {
+    const p = matchSku(products, text);
+    return p ? skuLine(p) : undefined;
+  };
+  // A value is one product; only when it is none, a list of them.
+  const each = said.flatMap((v) => {
+    const whole = one(v);
+    if (whole) return [{ line: whole, found: true }];
+    const parts = v
+      .split(/[,;\n]/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    return parts.map((x) => ({ line: one(x) ?? x, found: !!one(x) }));
+  });
+  // One name cut into words: together they are the product.
+  if (each.length > 1 && each.some((e) => !e.found)) {
+    const together = one(each.map((e) => e.line).join(' ')) ?? one(said.join(' '));
+    if (together) return [together];
+  }
+  return [...new Set(each.map((e) => e.line))];
 }

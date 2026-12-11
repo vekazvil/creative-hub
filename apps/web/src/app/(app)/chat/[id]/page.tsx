@@ -1,21 +1,47 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 
 import { getBrands } from '@/lib/brands';
-import { getOwnChat, listChats } from '@/lib/chats';
+import { chatKind, getOwnChat } from '@/lib/chats';
+import { getProjectChat, projectHeader, sidebarData } from '@/lib/project-chats';
 import { requireSession } from '@/lib/session';
 
 import { Chat } from '../chat';
+import { ProjectChat } from '../project-chat';
 
 export const metadata: Metadata = { title: 'Chat' };
 
-/** A saved chat, continued where it was left. Only its owner can open it. */
+/**
+ * A saved chat, continued where it was left. Only its owner can open it; a project chat also
+ * only while they may still see the project.
+ */
 export default async function SavedChatPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { user } = await requireSession();
-  const [{ chat, state, messages }, brands, chats] = await Promise.all([
+  const kind = await chatKind(id, user.email);
+  if (!kind) notFound();
+
+  if (kind === 'project') {
+    const { chat, messages } = await getProjectChat(user, id);
+    const [header, sidebar] = await Promise.all([
+      projectHeader(user, chat.mondayItemId!),
+      sidebarData(user),
+    ]);
+    return (
+      <ProjectChat
+        key={chat.id}
+        project={header}
+        chatId={chat.id}
+        initialMessages={messages}
+        sidebar={sidebar}
+      />
+    );
+  }
+
+  const [{ chat, state, messages }, brands, sidebar] = await Promise.all([
     getOwnChat(id, user.email),
     getBrands(),
-    listChats(user.email),
+    sidebarData(user),
   ]);
   return (
     <Chat
@@ -23,7 +49,7 @@ export default async function SavedChatPage({ params }: { params: Promise<{ id: 
       key={chat.id}
       firstName={user.name.split(' ')[0] ?? user.name}
       brands={brands}
-      chats={chats}
+      sidebar={sidebar}
       chatId={chat.id}
       initialMessages={messages}
       initialState={state}

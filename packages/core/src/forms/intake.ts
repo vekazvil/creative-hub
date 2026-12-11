@@ -2,6 +2,7 @@ import { SUGGESTED_FIELDS } from './core-suggest';
 import { z } from 'zod';
 
 import type { RequestMode } from '../enums';
+import { resolveProductAnswer, skusOfRequest, type SkuProduct } from '../skus';
 import { approverLabel, matchApprover, type Approver } from './approvers';
 import { brandLabel, matchBrand, type Brand } from './brands';
 import { formatDate } from './brief';
@@ -252,6 +253,7 @@ export function intakeInstructions(
     '- choice fields: exactly one of the listed options, spelled exactly. multi fields: a subset of the options.',
     '- merch_items field: one value per item, "Item|colors" with Item spelled exactly as one of the options, e.g. "T-shirt|black, white" or "Mug" when no colors were given. An item not on the list goes to the Other field as text.',
     `- date fields: YYYY-MM-DD, only for dates the requester gave. Today is ${today} (Texas). Resolve "next Friday" etc. from today. A date without a year is its next occurrence (never a past date).`,
+    '- products field: one value per product, the whole name or SKU number in one value, as the requester wrote it ("chipotle 6 10" is one product, never one value per word). The system finds it in the product list; do not add a brand or a SKU they did not say.',
     '- brand field: one value per brand, the brand code (e.g. "01") when the brand is in the list below, also when the requester used another name for it. Several brands are fine. If they name a brand that is not in the list, return the name exactly as they said it; it goes to an admin, so ask which listed brand it belongs under.',
     '- person field (the person involved: who knows more about the request, or approves it): the email of one person from the people list below. If the requester names someone who is not on the list, ask for their email and, once you have both, return exactly "Name <email>" (e.g. "Pedro Ruiz <pedro@partner.com>"), never the email alone; a name alone is not enough.',
     '- Return only answers that are new or changed in this turn.',
@@ -342,6 +344,8 @@ export function applyIntakeTurn(
   turn: IntakeTurn,
   brands: readonly Brand[],
   approvers: readonly Approver[] = [],
+  /** The Brandfolder products, so a product named in the chat becomes the picked one. */
+  skus: readonly SkuProduct[] = [],
 ): { state: IntakeState; rejected: string[]; unknownBrands: string[] } {
   // `ask` is left out on purpose: the caller sets the new question (see `intakeQuestion`).
   const next: IntakeState = {
@@ -359,7 +363,14 @@ export function applyIntakeTurn(
   const fields = chatFields(
     buildSections(type, next.mode, { values: next.values, merch: next.merch }),
   );
-  let { rejected, unknownBrands } = mergeAnswers(next, fields, turn.answers, brands, approvers);
+  let { rejected, unknownBrands } = mergeAnswers(
+    next,
+    fields,
+    turn.answers,
+    brands,
+    approvers,
+    skus,
+  );
   // Some questions only exist once another is answered (ink colours after "Screen print", the
   // size questions after the merch items): answers to those are tried again on the form as it
   // stands now.
@@ -370,7 +381,7 @@ export function applyIntakeTurn(
     (a) => rejected.includes(a.fieldId) && later.some((f) => f.id === a.fieldId),
   );
   if (retry.length && later.length !== fields.length) {
-    const second = mergeAnswers(next, later, retry, brands, approvers);
+    const second = mergeAnswers(next, later, retry, brands, approvers, skus);
     rejected = [
       ...rejected.filter((id) => !retry.some((a) => a.fieldId === id)),
       ...second.rejected,
@@ -528,11 +539,15 @@ export function mergeAnswers(
   answers: readonly ModelAnswer[],
   brands: readonly Brand[],
   approvers: readonly Approver[] = [],
+  skus: readonly SkuProduct[] = [],
 ): { rejected: string[]; unknownBrands: string[] } {
   const rejected: string[] = [];
   const unknownBrands: string[] = [];
   const fields = new Map(fieldList.map((f) => [f.id, f]));
-  for (const a of answers) {
+  // Products last: they are looked up among the brands of the request, which may arrive with them.
+  const isProducts = (a: ModelAnswer) => fields.get(a.fieldId)?.kind === 'products';
+  const ordered = [...answers.filter((a) => !isProducts(a)), ...answers.filter(isProducts)];
+  for (const a of ordered) {
     const f = fields.get(a.fieldId);
     let note = a.note;
     let values = a.values;
@@ -576,6 +591,13 @@ export function mergeAnswers(
         rejected.push(a.fieldId);
         continue;
       }
+    }
+    if (f?.kind === 'products') {
+      // The product of the list the requester means, never a new one per word they typed.
+      values = resolveProductAnswer(
+        skusOfRequest(skus, brands, target.values[F.brand], target.values[F.coBrands]),
+        a.values,
+      );
     }
     const value = f ? cleanValue(f, values) : undefined;
     // Product data only ever comes from the requester's own words.

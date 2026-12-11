@@ -1,21 +1,30 @@
 import {
+  listMondayUsers,
   readMondayItems,
   readMondayPeople,
   type AiClient,
   type MondayPerson,
+  type MondayUser,
 } from '@creative-hub/connectors';
 import {
   commentSummaryInstructions,
   commentSummarySchema,
+  itemWatchChanges,
+  matchPerson,
   readTeamStatus,
+  TEAM_STATE_FRESH_MS,
+  teamChanges,
+  type ItemWatch,
   type MondayItemSnapshot,
+  type RequestEvent,
 } from '@creative-hub/core';
 import { schema, type Database } from '@creative-hub/db';
-import { and, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 
 import { COL } from './monday-project';
+import { notifyRequestEvent } from './notifications';
 
-const { requests, operations, teamStatuses } = schema;
+const { requests, operations, teamStatuses, users } = schema;
 
 export const RESPONSIBLE_COL = '🙋 Responsible';
 /** Stored state younger than this is shown as is; older is read again from Monday. */
@@ -47,6 +56,71 @@ export function toSnapshot(item: Awaited<ReturnType<typeof readMondayItems>>[num
   return snapshot;
 }
 
+const names = (text: string | undefined) =>
+  (text ?? '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+/** Everything people notice on the item, to compare with the next read. */
+export function toWatch(item: Awaited<ReturnType<typeof readMondayItems>>[number]): ItemWatch {
+  const c = item.columns;
+  return {
+    name: item.name,
+    group: item.groupTitle,
+    status: c[COL.status]?.trim() || null,
+    priority: c[COL.priority]?.trim() || null,
+    approver: names(c[COL.approver]),
+    owner: names(c[COL.owner]),
+    responsible: names(c[COL.responsible]),
+    draftDue: isoDate(c[COL.draftDue]),
+    finalDeadline: isoDate(c[COL.finalDeadline]),
+    subitems: item.subitems ?? [],
+  };
+}
+
+const CLOSED = ['delivered', 'cancelled'];
+/** Delivered or cancelled work is still followed this long, then only once a day. */
+export const FOLLOW_CLOSED_MS = 30 * 86_400_000;
+/** Notifications that say what the move meant: the group line would only repeat them. */
+const STATE_KINDS = new Set([
+  'team.draft_ready',
+  'team.waiting_on_you',
+  'team.delivered',
+  'team.on_hold',
+  'team.cancelled',
+]);
+
+/**
+ * The people in Approver, Owner and Responsible who have a Creative Hub account: by email on
+ * Monday, else one exact name. Monday's user list is read once per run, when it is needed.
+ */
+function itemPeopleFinder(db: Database) {
+  let lists: Promise<{
+    monday: Map<string, MondayUser>;
+    accounts: { email: string; name: string }[];
+  }> | null = null;
+  return async (item: Awaited<ReturnType<typeof readMondayItems>>[number]) => {
+    lists ??= Promise.all([
+      listMondayUsers(),
+      db.select({ email: users.email, name: users.name }).from(users),
+    ]).then(([monday, accounts]) => ({
+      monday: new Map(monday.map((u) => [String(u.id), u])),
+      accounts,
+    }));
+    const { monday, accounts } = await lists;
+    const ids = [COL.approver, COL.owner, COL.responsible].flatMap((t) => item.peopleIds[t] ?? []);
+    const out = new Map<string, { email: string; name: string }>();
+    for (const id of new Set(ids)) {
+      const person = monday.get(id);
+      const account = person && matchPerson(person, accounts);
+      if (account)
+        out.set(account.email.toLowerCase(), { email: account.email, name: person.name });
+    }
+    return [...out.values()];
+  };
+}
+
 /**
  * Reads the Monday items of the given requests when their stored state is older than `staleMs`,
  * and stores what they say (read only: nothing is written to Monday). Called when a requester
@@ -66,6 +140,7 @@ export async function refreshTeamStatuses(
       itemId: operations.externalId,
       phase: teamStatuses.phase,
       syncedAt: teamStatuses.syncedAt,
+      closedAt: teamStatuses.closedAt,
       summaryOf: teamStatuses.summaryOfCommentId,
       summary: teamStatuses.commentSummary,
     })
@@ -88,11 +163,13 @@ export async function refreshTeamStatuses(
       ),
     )
     .limit(100);
-  // Finished work is read again at most once a day, in case it reopens.
+  // Finished work is followed for 30 days after it closed; after that it is read at most once
+  // a day, in case it reopens.
   const toRead = due.filter(
     (d) =>
       !d.phase ||
-      !['delivered', 'cancelled'].includes(d.phase) ||
+      !CLOSED.includes(d.phase) ||
+      (d.closedAt && d.closedAt > new Date(Date.now() - FOLLOW_CLOSED_MS)) ||
       d.syncedAt! < new Date(Date.now() - FINISHED_EVERY_MS),
   );
   if (!toRead.length) return { read: 0 };
@@ -109,6 +186,7 @@ export async function refreshTeamStatuses(
   } catch (error) {
     console.error('[team-status] people read failed', error);
   }
+  const peopleOn = itemPeopleFinder(db);
   let read = 0;
   for (const row of toRead) {
     const item = items.get(row.itemId!);
@@ -125,6 +203,7 @@ export async function refreshTeamStatuses(
       mondayItemId: item.id,
       phase: status.phase,
       groupTitle: item.groupTitle || null,
+      itemName: item.name?.trim() || null,
       statusLabel: status.statusLabel,
       people: status.people,
       peopleInfo,
@@ -138,13 +217,116 @@ export async function refreshTeamStatuses(
       summaryOfCommentId: sameComment ? row.summaryOf : null,
       syncedAt: new Date(),
     };
-    await db
-      .insert(teamStatuses)
-      .values({ requestId: row.requestId, ...values })
-      .onConflictDoUpdate({ target: teamStatuses.requestId, set: values });
+    // The stored row is locked while it is compared and written, so two reads at once (a page
+    // and the background run) cannot both see the same change and notify twice.
+    await db.transaction(async (tx) => {
+      const [prev] = await tx
+        .select({
+          phase: teamStatuses.phase,
+          statusLabel: teamStatuses.statusLabel,
+          lastComment: teamStatuses.lastComment,
+          syncedAt: teamStatuses.syncedAt,
+          watch: teamStatuses.watch,
+          closedAt: teamStatuses.closedAt,
+        })
+        .from(teamStatuses)
+        .where(eq(teamStatuses.requestId, row.requestId))
+        .for('update');
+      const watch = toWatch(item);
+      // When it closed: set as it becomes delivered or cancelled. Not on a first read, and not
+      // for work that was closed before this was kept: that is old news.
+      const closedNow = CLOSED.includes(status.phase);
+      const closedAt = !closedNow
+        ? null
+        : prev && CLOSED.includes(prev.phase)
+          ? prev.closedAt
+          : prev
+            ? values.syncedAt
+            : null;
+      const stored = {
+        ...values,
+        watch: watch as unknown as Record<string, unknown>,
+        closedAt,
+      };
+      await tx
+        .insert(teamStatuses)
+        .values({ requestId: row.requestId, ...stored })
+        .onConflictDoUpdate({ target: teamStatuses.requestId, set: stored });
+      const changes: RequestEvent[] = teamChanges(
+        prev
+          ? {
+              ...prev,
+              lastComment: prev.lastComment ?? null,
+              syncedAt: prev.syncedAt.toISOString(),
+            }
+          : null,
+        { phase: status.phase, statusLabel: status.statusLabel, lastComment: status.lastComment },
+        values.syncedAt.toISOString(),
+      );
+      // Everything else people notice (name, priority, people, dates, steps), in one line each.
+      // Only against a recent read that kept it: older news is not sent as new.
+      const recent =
+        prev && values.syncedAt.getTime() - prev.syncedAt.getTime() <= TEAM_STATE_FRESH_MS;
+      if (recent && prev.watch) {
+        const lines = itemWatchChanges(prev.watch as unknown as ItemWatch, watch, {
+          status: changes.some((e) => e.kind !== 'team.comment'),
+          group: changes.some((e) => STATE_KINDS.has(e.kind)),
+        });
+        if (lines.length)
+          changes.push({ kind: 'team.updated', at: values.syncedAt.toISOString(), changes: lines });
+      }
+      if (!changes.length) return;
+      // In a savepoint: a failed notification must not lose the status just read.
+      try {
+        const itemPeople = await peopleOn(item).catch((error) => {
+          console.error('[team-status] people on the item not read', error);
+          return [];
+        });
+        await tx.transaction(async (sp) => {
+          for (const event of changes)
+            await notifyRequestEvent(sp, row.requestId, event, null, itemPeople);
+        });
+      } catch (error) {
+        console.error('[team-status] notifications failed', error);
+      }
+    });
     read++;
   }
   return { read };
+}
+
+/**
+ * Requests whose team item is still in progress, the longest unread first: what the background
+ * run reads, so a draft ready or a new comment is noticed without anyone opening the page.
+ */
+export async function activeTeamRequestIds(db: Database, limit = 100): Promise<string[]> {
+  const rows = await db
+    .select({ id: requests.id })
+    .from(requests)
+    .innerJoin(
+      operations,
+      and(
+        eq(operations.requestId, requests.id),
+        eq(operations.operation, 'monday.item'),
+        eq(operations.status, 'succeeded'),
+        isNotNull(operations.externalId),
+      ),
+    )
+    .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
+    .where(
+      and(
+        notInArray(requests.status, ['draft', 'cancelled']),
+        or(
+          isNull(teamStatuses.phase),
+          notInArray(teamStatuses.phase, CLOSED),
+          // Delivered or cancelled lately: still followed, in case the team changes something.
+          gt(teamStatuses.closedAt, new Date(Date.now() - FOLLOW_CLOSED_MS)),
+        ),
+      ),
+    )
+    .orderBy(sql`${teamStatuses.syncedAt} asc nulls first`, asc(requests.submittedAt))
+    .limit(limit);
+  return rows.map((r) => r.id);
 }
 
 /** Summarizes new team comments of these requests (one AI call per new comment). */

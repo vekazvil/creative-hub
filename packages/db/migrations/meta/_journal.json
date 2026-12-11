@@ -183,6 +183,34 @@
       "when": 1796664873312,
       "tag": "0025_work_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796914793935,
+      "tag": "0026_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796918286509,
+      "tag": "0027_project_chats",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796926331717,
+      "tag": "0028_team_item_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796927230640,
+      "tag": "0029_item_watch",
+      "breakpoints": true
     }
   ]
 }

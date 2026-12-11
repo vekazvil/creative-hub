@@ -5,6 +5,7 @@ import {
   blockersOf,
   describeTask,
   MAX_BLOCKERS,
+  matchPerson,
   rolesOn,
   slackDigestLines,
   taskDone,
@@ -64,6 +65,25 @@ async function mondayUsers(): Promise<MondayUser[]> {
   return people.users;
 }
 
+/**
+ * Who the person is on Monday (the same email, else one exact name) and the names of Monday
+ * users by id. Without reading the board.
+ */
+export async function mondayPerson(user: { email: string; name: string }) {
+  const users = await mondayUsers();
+  const me = matchPerson(user, users);
+  const byId = new Map(users.map((u) => [String(u.id), u.name]));
+  return {
+    personId: me ? String(me.id) : null,
+    nameOf: (id: string) => byId.get(id) ?? 'someone',
+  };
+}
+
+/** One open task as the board says it now (read at most 2 minutes ago); null when not open. */
+export async function openBoardTask(id: string): Promise<WorkTask | null> {
+  return (await openTasks()).find((t) => t.id === id) ?? null;
+}
+
 export interface WorkView {
   role: Role;
   /** False when nobody on Monday has the person's email. */
@@ -79,13 +99,8 @@ export interface WorkView {
 export async function loadWork(user: { email: string; name: string }): Promise<WorkView> {
   const [tasks, users, role] = await Promise.all([openTasks(), mondayUsers(), roleOf(user.email)]);
   const byId = new Map(users.map((u) => [String(u.id), u.name]));
-  const me =
-    users.find((u) => u.email === user.email.toLowerCase()) ??
-    // Same person under another email: an exact, single name match.
-    (() => {
-      const same = users.filter((u) => u.name.toLowerCase() === user.name.trim().toLowerCase());
-      return same.length === 1 ? same[0] : undefined;
-    })();
+  // The same email, or the same person under another email: an exact, single name match.
+  const me = matchPerson(user, users);
   const personId = me ? String(me.id) : null;
   return {
     role,

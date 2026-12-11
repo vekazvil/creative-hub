@@ -65,7 +65,32 @@ export type ChatListItem = {
   lastMessageAt: string;
 };
 
-/** The owner's chats, most recent first. */
+/** Chats about describing new work; project chats live in `project-chats.ts`. */
+const intake = eq(chats.kind, 'intake');
+
+/** The owner's newest chat of any kind, with its kind: where the Chat tab opens. */
+export async function latestChat(email: string) {
+  const [row] = await getDb()
+    .select({ id: chats.id, kind: chats.kind })
+    .from(chats)
+    .where(and(eq(chats.ownerEmail, email), isNull(chats.deletedAt)))
+    .orderBy(desc(chats.lastMessageAt))
+    .limit(1);
+  return row ?? null;
+}
+
+/** The kind of one of the owner's chats, or null when it is not theirs (or hidden). */
+export async function chatKind(id: string, email: string): Promise<'intake' | 'project' | null> {
+  if (!z.uuid().safeParse(id).success) return null;
+  const [row] = await getDb()
+    .select({ kind: chats.kind })
+    .from(chats)
+    .where(and(eq(chats.id, id), eq(chats.ownerEmail, email), isNull(chats.deletedAt)))
+    .limit(1);
+  return row?.kind === 'project' ? 'project' : row ? 'intake' : null;
+}
+
+/** The owner's intake chats, most recent first. */
 export async function listChats(email: string, limit = 50): Promise<ChatListItem[]> {
   const rows = await getDb()
     .select({
@@ -75,7 +100,7 @@ export async function listChats(email: string, limit = 50): Promise<ChatListItem
       lastMessageAt: chats.lastMessageAt,
     })
     .from(chats)
-    .where(and(eq(chats.ownerEmail, email), isNull(chats.deletedAt)))
+    .where(and(eq(chats.ownerEmail, email), isNull(chats.deletedAt), intake))
     .orderBy(desc(chats.lastMessageAt))
     .limit(limit);
   return rows.map((r) => ({
@@ -86,14 +111,14 @@ export async function listChats(email: string, limit = 50): Promise<ChatListItem
   }));
 }
 
-/** A chat and its messages, only for its owner. Anyone else gets a 404. */
+/** An intake chat and its messages, only for its owner. Anyone else gets a 404. */
 export async function getOwnChat(id: string, email: string) {
   if (!z.uuid().safeParse(id).success) notFound();
   const db = getDb();
   const [chat] = await db
     .select()
     .from(chats)
-    .where(and(eq(chats.id, id), eq(chats.ownerEmail, email), isNull(chats.deletedAt)))
+    .where(and(eq(chats.id, id), eq(chats.ownerEmail, email), isNull(chats.deletedAt), intake))
     .limit(1);
   if (!chat) notFound();
   const messages = await db

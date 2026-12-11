@@ -7,7 +7,7 @@
 export type InvolvedEmailKind = 'sent' | 'draft_ready' | 'approved';
 
 /** Monday statuses that mean a draft waits for the requester's review. */
-const DRAFT_READY = /for feedback|requester review/i;
+export const DRAFT_READY = /for feedback|requester review/i;
 /** Monday statuses that mean the work is approved. */
 const APPROVED = /^(approved|done|delivered)$/i;
 

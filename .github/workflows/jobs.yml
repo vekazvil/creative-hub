@@ -26,3 +26,20 @@ jobs:
             -H "Authorization: Bearer $CRON_SECRET" \
             -H "x-vercel-protection-bypass: $VERCEL_BYPASS" \
             "$JOBS_URL"
+
+      # Production: the same run, so notifications from Monday (draft ready, comments, changes
+      # on the item) and the board snapshot for Chat stay fresh there too. Skipped until the
+      # repo has the PROD_JOBS_URL and PROD_CRON_SECRET secrets.
+      - name: Run due jobs on production
+        if: ${{ always() }}
+        env:
+          JOBS_URL: ${{ secrets.PROD_JOBS_URL }}
+          CRON_SECRET: ${{ secrets.PROD_CRON_SECRET }}
+        run: |
+          if [ -z "$JOBS_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "PROD_JOBS_URL or PROD_CRON_SECRET not set: skipping production"
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$JOBS_URL"

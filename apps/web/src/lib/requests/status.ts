@@ -17,6 +17,8 @@ import {
   type RequestMode,
   type RequestStatus,
   type RequestStatusFacts,
+  renamedOnBoard,
+  type ItemWatch,
 } from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
 import { and, asc, count, desc, eq, gt, inArray, isNull, ne, type SQL } from 'drizzle-orm';
@@ -66,6 +68,8 @@ export interface TrackedRequest extends RequestStatusFacts {
   waitingOnYou: boolean;
   /** The team's last comment in one sentence. */
   teamSummary: string | null;
+  /** The item's name on Monday when the team renamed it (without number and brand). */
+  renamedTo: string | null;
   /** Time logged in the board's time tracker; null until the item is read. */
   timeTracked: { seconds: number; running: boolean } | null;
   /** Why it was not approved, when it wasn't. */
@@ -208,6 +212,7 @@ async function loadTracked(where: SQL, detailedCount: number): Promise<TrackedRe
                   `setting up the ${STEP_NAMES[o.operation]}: ${o.status === 'succeeded' ? 'done' : o.status === 'failed' ? `failed${o.error ? ` (${o.error.slice(0, 200)})` : ''}` : 'in progress'}`,
               ),
             team?.groupTitle && `group on the team's board: ${team.groupTitle}`,
+            ...watchLines(team?.watch),
             team?.draftDue && `draft due on the team's board: ${team.draftDue}`,
             team?.finalDeadline && `final deadline on the team's board: ${team.finalDeadline}`,
             team?.lastComment &&
@@ -262,10 +267,33 @@ async function loadTracked(where: SQL, detailedCount: number): Promise<TrackedRe
         : null,
       waitingOnYou: team?.phase === 'waiting_on_you',
       teamSummary: team?.commentSummary ?? null,
+      renamedTo: renamedOnBoard(team?.itemName, r.title),
       rejectedBecause: why.get(r.id) ?? null,
       ...(why.get(r.id) && { teamStatus: `not approved; the PM said: ${why.get(r.id)}` }),
     };
   });
+}
+
+/**
+ * What else the team's item says, as last read: its name, priority, the people in each role
+ * and every step (subitem) with its status, so the assistant can answer about them.
+ */
+function watchLines(watch: Record<string, unknown> | null | undefined): string[] {
+  if (!watch) return [];
+  const w = watch as unknown as ItemWatch;
+  const who = (list: string[] | undefined) => (list?.length ? list.join(', ') : 'nobody');
+  return [
+    w.name && `name of the item on the team's board: ${w.name}`,
+    w.priority && `priority on the team's board: ${w.priority}`,
+    `approver on the team's board: ${who(w.approver)}`,
+    `owner on the team's board: ${who(w.owner)}`,
+    `responsible on the team's board: ${who(w.responsible)}`,
+    w.subitems?.length
+      ? `steps (subitems) on the team's board, in order: ${w.subitems
+          .map((st) => `${st.name}: ${st.status || 'no status'}`)
+          .join('; ')}`
+      : "steps (subitems) on the team's board: none",
+  ].filter((line): line is string => !!line);
 }
 
 /** Ids of the requests sent with this email, for reading their Monday state first. */
@@ -364,6 +392,36 @@ async function channelPeopleLine(requestId: string): Promise<string | null> {
 }
 
 /**
+ * One request with everything an assistant may say about it: what `getTrackedRequest` knows,
+ * the files in its Drive folder, who is in its Slack channel and the kickoff message the app
+ * posted there, word for word. The caller has checked the person may see it. Shared by a
+ * request's own chat and the project chat, so both know the same.
+ */
+export async function requestFactsFor(
+  requestId: string,
+  fileBase: FileBase = APP_FILES,
+): Promise<TrackedRequest | null> {
+  const found = await getTrackedRequest(requestId);
+  if (!found) return null;
+  const [r, kickoff, channelPeople] = await Promise.all([
+    withDocuments(found, fileBase),
+    kickoffText(requestId),
+    channelPeopleLine(requestId),
+  ]);
+  if (kickoff || channelPeople)
+    r.details = [
+      ...(r.details ?? []),
+      ...(channelPeople ? [channelPeople] : []),
+      ...(kickoff
+        ? [
+            `the automatic kickoff message Creative Hub posted in the Slack channel, in full: "${kickoff}"`,
+          ]
+        : []),
+    ];
+  return r;
+}
+
+/**
  * Answers one question and keeps both messages. With `requestId` the chat is about that request
  * only (the caller has checked the person may see it); without, about all the person's requests.
  */
@@ -398,9 +456,7 @@ export async function askStatus(
   await Promise.all([freshTeamStatus(ids), freshSlackDigest(ids)]);
   const [tracked, history, others] = await Promise.all([
     requestId
-      ? getTrackedRequest(requestId).then(async (r) =>
-          r ? [await withDocuments(r, fileBase)] : [],
-        )
+      ? requestFactsFor(requestId, fileBase).then((r) => (r ? [r] : []))
       : listTrackedRequests(email),
     db
       .select({ role: statusMessages.role, content: statusMessages.content })
@@ -411,21 +467,6 @@ export async function askStatus(
     requestId ? listOtherRequests(email, requestId) : [],
   ]);
   if (requestId && !tracked.length) return { ok: false, error: 'This request was not found.' };
-  // On one request's page: what the app itself posted in the project channel, word for word.
-  // And who is in that channel.
-  const [kickoff, channelPeople] = requestId
-    ? await Promise.all([kickoffText(requestId), channelPeopleLine(requestId)])
-    : [null, null];
-  if (tracked[0] && (kickoff || channelPeople))
-    tracked[0].details = [
-      ...(tracked[0].details ?? []),
-      ...(channelPeople ? [channelPeople] : []),
-      ...(kickoff
-        ? [
-            `the automatic kickoff message Creative Hub posted in the Slack channel, in full: "${kickoff}"`,
-          ]
-        : []),
-    ];
   // Older answers may hold Drive links; the model copies what it sees, so it sees app links.
   const current = requestId ? tracked[0] : undefined;
   const toApp = (text: string) =>

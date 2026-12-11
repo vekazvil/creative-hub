@@ -136,6 +136,45 @@ describe('brands in the chat', () => {
     expect(unknownBrands).toEqual(['Clemente Jacques']);
   });
 
+  describe('products named in the chat', () => {
+    const skus = [
+      { brand: 'La Costena', sku: '203', name: 'Chipotle 6 10', thumbnailUrl: null },
+      { brand: 'La Costena', sku: '412', name: 'Chipotle Peppers 12-12oz', thumbnailUrl: null },
+      { brand: 'La Costena', sku: '20218', name: 'Carrots Sliced 12-14.1oz', thumbnailUrl: null },
+      { brand: 'Totis', sku: '54539', name: 'Donitas 12-2oz', thumbnailUrl: null },
+    ];
+    const products = (values: string[], brand = '01') =>
+      applyIntakeTurn(
+        { ...sell, values: { brand }, meta: {} },
+        turn({ answers: [{ fieldId: 'products', values, source: 'chat', note: null }] }),
+        TEST_BRANDS,
+        [],
+        skus,
+      ).state.values.products;
+
+    it('picks the product of the list, also when the name arrives word by word', () => {
+      const line = '203 · Chipotle 6 10 (La Costena)';
+      expect(products(['chipotle 6 10'])).toBe(line);
+      expect(products(['chipotle', '6', '10'])).toBe(line);
+      expect(products(['203'])).toBe(line);
+    });
+
+    it('takes several products, and keeps what is not in the list as written', () => {
+      expect(products(['chipotle 6 10, carrots sliced', 'New salsa verde'])).toBe(
+        [
+          '203 · Chipotle 6 10 (La Costena)',
+          '20218 · Carrots Sliced 12-14.1oz (La Costena)',
+          'New salsa verde',
+        ].join('\n'),
+      );
+    });
+
+    it('does not guess between several products, or take one of another brand', () => {
+      expect(products(['chipotle'])).toBe('chipotle');
+      expect(products(['donitas'])).toBe('donitas');
+    });
+  });
+
   it('does not send a made-up code to the admin', () => {
     expect(brandTurn('99').unknownBrands).toEqual([]);
   });

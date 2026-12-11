@@ -8,6 +8,7 @@ import {
   type RequestMode,
 } from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
+import { notifyRequestEvent } from '@creative-hub/jobs';
 import { and, asc, count, desc, eq } from 'drizzle-orm';
 
 import { getApprovers } from './approvers';
@@ -164,6 +165,14 @@ export async function decideApproval(opts: {
       briefVersion: r.version,
       data: comment ? { comment } : {},
     });
+    await notifyRequestEvent(
+      tx,
+      requestId,
+      decision === 'approved'
+        ? { kind: 'request.approved', briefVersion: r.version }
+        : { kind: 'request.rejected', briefVersion: r.version, comment },
+      approverEmail,
+    );
     if (decision === 'approved') {
       await tx
         .insert(outbox)

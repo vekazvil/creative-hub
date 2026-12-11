@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  AtSign,
+  BellRing,
   ClipboardList,
   Link2,
   ListChecks,
@@ -109,6 +111,11 @@ export function UserMenu({
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild className={item}>
+              <Link href="/domains">
+                <AtSign /> Email domains
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className={item}>
               <Link href="/merch">
                 <Shirt /> Merch items
               </Link>
@@ -120,6 +127,12 @@ export function UserMenu({
             </DropdownMenuItem>
           </DropdownMenuGroup>
         )}
+        <DropdownMenuSeparator className="mx-1" />
+        <DropdownMenuItem asChild className={item}>
+          <Link href="/notifications/settings">
+            <BellRing /> Notification settings
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuSeparator className="mx-1" />
         <DropdownMenuItem
           className={item}

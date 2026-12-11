@@ -81,7 +81,8 @@ export function lookupIds(numbers: readonly number[], ids: readonly string[]): s
   return [...new Set(numbers.flatMap((n) => ids[n - 1] ?? []))].slice(0, 3);
 }
 
-function describeRequests(requests: readonly RequestStatusFacts[]): string {
+/** Requests as numbered fact lists, for an assistant's instructions. */
+export function describeRequests(requests: readonly RequestStatusFacts[]): string {
   return requests
     .map((r, i) =>
       [

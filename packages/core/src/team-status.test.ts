@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  renamedOnBoard,
   firstNames,
   formatTracked,
   lastHumanComment,
@@ -92,5 +93,24 @@ describe('teamStatusLine', () => {
     expect(firstNames(['Ana Sanchez', 'Nabor Etienne', 'Florence D'])).toBe(
       'Ana, Nabor and Florence',
     );
+  });
+});
+
+describe('renamedOnBoard', () => {
+  it('gives the new name when the team renamed the item', () => {
+    expect(renamedOnBoard('01.08 – LC – For feedback notification', 'title 1')).toBe(
+      'For feedback notification',
+    );
+    expect(renamedOnBoard('00-.40 – MULTI – Monday Workflow Update', 'Workflow')).toBe(
+      'Monday Workflow Update',
+    );
+    expect(renamedOnBoard('Holiday banner v2', 'Holiday banner')).toBe('Holiday banner v2');
+  });
+
+  it('gives nothing when the name is still the request title', () => {
+    expect(renamedOnBoard('01.08 – LC – title 1', 'title 1')).toBeNull();
+    expect(renamedOnBoard('01.08 – LC – Title  1', 'title 1')).toBeNull();
+    expect(renamedOnBoard(null, 'title 1')).toBeNull();
+    expect(renamedOnBoard('01.08 – LC – ', 'title 1')).toBeNull();
   });
 });

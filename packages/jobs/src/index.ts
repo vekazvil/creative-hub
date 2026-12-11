@@ -40,6 +40,7 @@ import {
 
 import { briefDocHtml, GOOGLE_DOC_MIME } from './brief-doc';
 import { mondayProjectPlan, processSubitems } from './monday-project';
+import { notifyRequestEvent } from './notifications';
 
 const {
   outbox,
@@ -694,6 +695,10 @@ export function createJobRunner(db: Database) {
             ...(mondayItemId && { mondayItemId }),
           },
         });
+        await notifyRequestEvent(tx, request.id, {
+          kind: 'project.created',
+          projectNumber: project.number,
+        });
       });
       log(`created ${project.number} for request ${request.id}`);
     } catch (error) {
@@ -714,6 +719,15 @@ export function createJobRunner(db: Database) {
         error: message.slice(0, 2000),
         data: { job: job.kind, retry },
       });
+      // Out of retries: the admins hear, so a request never sits failed unseen. A failed write
+      // here must not stop the worker.
+      if (!retry && job.requestId) {
+        try {
+          await notifyRequestEvent(db, job.requestId, { kind: 'project.failed', jobId: job.id });
+        } catch (notifyError) {
+          log(`notification for failed job ${job.id} failed: ${String(notifyError)}`);
+        }
+      }
       log(`job ${job.id} failed${retry ? ' (retry queued)' : ''}: ${message}`);
     }
     return true;
@@ -740,3 +754,17 @@ export {
 } from './past-work-sync';
 export { SKU_STALE_MS, skusSyncedAt, syncSkus } from './sku-sync';
 export { syncSlackDigests } from './slack-digest-sync';
+export {
+  adminEmails,
+  kindsTurnedOff,
+  NOTIFICATION_SETTINGS_KEY,
+  notificationSettings,
+  notifyRequestEvent,
+  requestAudience,
+  writeNotifications,
+  type DbOrTx,
+  type NotificationSettings,
+} from './notifications';
+export { activeTeamRequestIds, FOLLOW_CLOSED_MS } from './team-status-sync';
+export { syncWorkAssignments } from './work-assignment-sync';
+export { syncBoard } from './work-assignment-sync';

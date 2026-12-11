@@ -15,6 +15,7 @@ import {
   count,
   desc,
   eq,
+  exists,
   gte,
   inArray,
   isNull,
@@ -33,11 +34,19 @@ import { getDb } from '../db';
 import { addDays, PAGE_SIZE, TABS, type RequestFilters, type TabId } from './filters';
 import { BLOCKED_LABEL, OPEN_GROUPS, OPEN_STATUSES, type OpenGroupId } from './groups';
 
-const { requests, publicLinks, operations, projects, teamStatuses, slackActivity, slackSeen } =
-  schema;
+const {
+  requests,
+  publicLinks,
+  operations,
+  projects,
+  teamStatuses,
+  slackActivity,
+  slackSeen,
+  notifications,
+} = schema;
 
 /** Requests someone may see: they asked for it, sent it, or it came through their public link. */
-function visibleTo(email: string) {
+export function visibleTo(email: string) {
   return or(
     eq(requests.requesterEmail, email),
     eq(requests.submittedByEmail, email),
@@ -142,13 +151,38 @@ export function readFormData(draft: unknown): RequestFormData {
   return parsed.success ? (parsed.data as RequestFormData) : { values: {} };
 }
 
-/** A request the signed-in user may see (see `visibleTo`). */
+/**
+ * A request the signed-in user may see (see `visibleTo`), or a sent one a notification sent
+ * them to (the person involved, an approver, an admin). Only for opening it: every change to a
+ * request needs it to be a draft, and nobody is notified about a draft.
+ */
 export async function getOwnRequest(id: string, email: string) {
   if (!z.uuid().safeParse(id).success) notFound();
   const [row] = await getDb()
     .select()
     .from(requests)
-    .where(and(eq(requests.id, id), visibleTo(email)))
+    .where(
+      and(
+        eq(requests.id, id),
+        or(
+          visibleTo(email),
+          and(
+            ne(requests.status, 'draft'),
+            exists(
+              getDb()
+                .select({ id: notifications.id })
+                .from(notifications)
+                .where(
+                  and(
+                    eq(notifications.requestId, requests.id),
+                    eq(notifications.recipientEmail, email.toLowerCase()),
+                  ),
+                ),
+            ),
+          ),
+        ),
+      ),
+    )
     .limit(1);
   return withType(row);
 }
@@ -247,6 +281,7 @@ export async function listOwnRequests(email: string) {
       teamDraftDue: teamStatuses.draftDue,
       teamFinalDeadline: teamStatuses.finalDeadline,
       teamSummary: teamStatuses.commentSummary,
+      teamItemName: teamStatuses.itemName,
       ...slackColumns,
     })
     .from(requests)
@@ -376,6 +411,7 @@ export async function queryOwnRequests(
       teamDraftDue: teamStatuses.draftDue,
       teamFinalDeadline: teamStatuses.finalDeadline,
       teamSummary: teamStatuses.commentSummary,
+      teamItemName: teamStatuses.itemName,
       ...slackColumns,
     })
     .from(requests)

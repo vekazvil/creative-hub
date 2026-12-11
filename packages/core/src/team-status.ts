@@ -189,3 +189,24 @@ export function commentSummaryInstructions(
     '- Plain punctuation: no em dashes (—).',
   ].join('\n');
 }
+
+/** "01.08 – ", "00-.40 – ", "01-.248 – ": the project number the app puts first. */
+const NUMBER_PREFIX = /^\s*\d{1,3}-?\.\d{1,4}\s*[–—-]\s*/;
+/** "LC – ", "MULTI – ": the brand's short name after it. */
+const BRAND_PREFIX = /^[A-Z][A-Z0-9]{0,7}\s*[–—-]\s*/;
+
+const plain = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * The name the team gave the item on Monday, when it is not the request's own title: the
+ * item is named "number – brand – title" when it is made, so a different last part means it
+ * was renamed there. Null when it is the same, or empty.
+ */
+export function renamedOnBoard(itemName: string | null | undefined, title: string | null) {
+  if (!itemName?.trim()) return null;
+  let name = itemName.trim();
+  if (NUMBER_PREFIX.test(name)) name = name.replace(NUMBER_PREFIX, '').replace(BRAND_PREFIX, '');
+  name = name.trim();
+  if (!name || plain(name) === plain(title ?? '')) return null;
+  return name;
+}

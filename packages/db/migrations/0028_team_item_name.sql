@@ -1,0 +1,1 @@
+ALTER TABLE "team_statuses" ADD COLUMN "item_name" text;

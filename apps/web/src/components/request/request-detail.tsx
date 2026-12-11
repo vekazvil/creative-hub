@@ -7,7 +7,15 @@ import {
   todayInTexas,
 } from '@creative-hub/core';
 import { integrationsOn } from '@creative-hub/jobs';
-import { ArrowLeft, CheckCircle2, CircleAlert, Clock, Plus, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  CircleAlert,
+  Clock,
+  MessagesSquare,
+  Plus,
+  Sparkles,
+} from 'lucide-react';
 import Link from 'next/link';
 
 import { RequestPlaces } from '@/components/request/request-places';
@@ -43,6 +51,7 @@ export async function RequestDetail({
   back,
   startHref,
   fileBase = APP_FILES,
+  projectChatHref,
 }: ReturnType<typeof withType> & {
   viewerEmail: string;
   /** Server action answering a question in this request's chat. */
@@ -52,6 +61,8 @@ export async function RequestDetail({
   startHref?: string;
   /** Where the chat's file links point (guests only get files under /track). */
   fileBase?: FileBase;
+  /** The project's chat in the Chat tab, for a signed-in person who may see it. */
+  projectChatHref?: string;
 }) {
   const id = request.id;
   const waiting = request.status === 'pending_approval';
@@ -147,7 +158,14 @@ export async function RequestDetail({
                 .filter(Boolean)
                 .join(' · ')}
             </p>
-            <h1 className="mt-1 text-[30px] leading-tight font-semibold sm:text-[34px]">{title}</h1>
+            <h1 className="mt-1 text-[30px] leading-tight font-semibold sm:text-[34px]">
+              {team?.renamedTo ?? title}
+            </h1>
+            {team?.renamedTo && (
+              <p className="mt-1 text-[15px] text-muted-foreground">
+                Renamed on Monday. Was “{title}”
+              </p>
+            )}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <StatusBadge status={request.status} />
               {team?.teamLine && (
@@ -164,13 +182,25 @@ export async function RequestDetail({
               )}
             </div>
           </div>
-          {startHref && (
-            <Button asChild variant="secondary">
-              <Link href={startHref}>
-                <Plus aria-hidden />
-                Start another request
-              </Link>
-            </Button>
+          {(startHref || projectChatHref) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {projectChatHref && (
+                <Button asChild variant="secondary">
+                  <Link href={projectChatHref}>
+                    <MessagesSquare aria-hidden />
+                    Chat about this project
+                  </Link>
+                </Button>
+              )}
+              {startHref && (
+                <Button asChild variant="secondary">
+                  <Link href={startHref}>
+                    <Plus aria-hidden />
+                    Start another request
+                  </Link>
+                </Button>
+              )}
+            </div>
           )}
         </header>
 

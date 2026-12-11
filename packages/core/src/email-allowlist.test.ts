@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isEmailAllowed, parseAllowedDomains } from './email-allowlist';
+import { cleanDomain, isEmailAllowed, parseAllowedDomains } from './email-allowlist';
 
 describe('parseAllowedDomains', () => {
   it('splits, trims, lowercases and drops a leading @', () => {
@@ -32,5 +32,21 @@ describe('isEmailAllowed', () => {
   });
   it('allows anyone when the list is empty', () => {
     expect(isEmailAllowed('x@gmail.com', [])).toBe(true);
+  });
+});
+
+describe('cleanDomain', () => {
+  it('cleans what an admin types', () => {
+    expect(cleanDomain(' @Vilore.com ')).toBe('vilore.com');
+    expect(cleanDomain('ana@lacostena.com.mx')).toBe('lacostena.com.mx');
+    expect(cleanDomain('bloom-teq.com.')).toBe('bloom-teq.com');
+  });
+
+  it('refuses what is not a domain', () => {
+    expect(cleanDomain('')).toBeNull();
+    expect(cleanDomain('vilore')).toBeNull();
+    expect(cleanDomain('vilore .com')).toBeNull();
+    expect(cleanDomain('-vilore.com')).toBeNull();
+    expect(cleanDomain('*.vilore.com')).toBeNull();
   });
 });

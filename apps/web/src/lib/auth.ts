@@ -10,6 +10,7 @@ import { nextCookies } from 'better-auth/next-js';
 import { resetPasswordEmail, verificationEmail } from './auth-emails';
 import { getDb } from './db';
 import { getEmailSender } from './email';
+import { getAllowedDomains } from './email-domains';
 import { env } from './env';
 import { PASSWORD_MIN_LENGTH } from './validation';
 
@@ -60,7 +61,9 @@ function createAuth() {
       user: {
         create: {
           before: async (user) => {
-            if (!isEmailAllowed(user.email, config.allowedEmailDomains)) {
+            // The list admins keep on the "Email domains" page, else the environment's.
+            const { domains } = await getAllowedDomains();
+            if (!isEmailAllowed(user.email, domains)) {
               throw new APIError('FORBIDDEN', {
                 code: 'EMAIL_DOMAIN_NOT_ALLOWED',
                 message: 'Use your company email to create an account.',

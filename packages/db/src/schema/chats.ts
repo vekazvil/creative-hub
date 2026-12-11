@@ -6,14 +6,23 @@ import { chatRole } from './enums';
 import { requests } from './requests';
 
 /**
- * One intake conversation. Private to its owner. Starts before the work type is known,
- * so it lives apart from `requests` and links to the draft once the form is opened.
+ * One conversation in the Chat tab, private to its owner. Two kinds:
+ * - `intake`: describing new work. Starts before the work type is known, so it lives apart
+ *   from `requests` and links to the draft (`requestId`) once the form is opened.
+ * - `project`: questions about one project on the team's Monday board (`mondayItemId`). A
+ *   project can have several; its request, if it came from one, is found through `operations`.
  */
 export const chats = pgTable(
   'chats',
   {
     id: uuid().primaryKey().defaultRandom(),
     ownerEmail: text().notNull(),
+    /** `intake` or `project`. */
+    kind: text().notNull().default('intake'),
+    /** The Monday item a `project` chat is about. */
+    mondayItemId: text(),
+    /** The project's name when the chat was opened, so the list still names it once the item is gone. */
+    projectName: text(),
     /** Shown in the chat list: the brief's title, else the work type, else the first message. */
     title: text(),
     /** The brief so far (`IntakeState`): work type, mode, answers and where each came from. */
@@ -31,7 +40,10 @@ export const chats = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('chats_owner_recent_idx').on(t.ownerEmail, t.lastMessageAt)],
+  (t) => [
+    index('chats_owner_recent_idx').on(t.ownerEmail, t.lastMessageAt),
+    index('chats_owner_item_idx').on(t.ownerEmail, t.mondayItemId),
+  ],
 );
 
 /** Messages of a chat, in order. Appended, never edited. */

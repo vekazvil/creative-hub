@@ -1,5 +1,6 @@
 import { formatDate } from '@creative-hub/core';
-import { AlertTriangle, ExternalLink } from 'lucide-react';
+import { AlertTriangle, ExternalLink, MessagesSquare } from 'lucide-react';
+import Link from 'next/link';
 
 import { AskAboutTask } from '@/components/work/work-scope';
 import type { WorkCard } from '@/lib/my-work';
@@ -75,6 +76,12 @@ export function TaskCard({ card, today }: { card: WorkCard; today: string }) {
             Open on Monday <ExternalLink className="size-3.5" aria-hidden />
           </a>
         )}
+        <Link
+          href={`/chat/p/${card.id}`}
+          className="inline-flex items-center gap-1 text-[14px] font-medium text-primary hover:underline"
+        >
+          Open in Chat <MessagesSquare className="size-3.5" aria-hidden />
+        </Link>
         <AskAboutTask task={{ id: card.id, name: card.name }} />
       </div>
     </li>

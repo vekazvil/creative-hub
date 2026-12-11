@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { RequestMode } from '../enums';
+import type { SkuProduct } from '../skus';
 import { approverLabel, type Approver } from './approvers';
 import { brandLabel, type Brand } from './brands';
 import { chatFields, mergeAnswers } from './intake';
@@ -89,12 +90,13 @@ export function applyPrefill(
   prefill: Prefill,
   brands: readonly Brand[],
   approvers: readonly Approver[] = [],
+  skus: readonly SkuProduct[] = [],
 ): { data: RequestFormData; filled: string[] } {
   const target = { values: { ...data.values }, meta: { ...data.meta } };
   const answers = prefill.answers
     .filter((a) => !(a.fieldId in data.values))
     .map((a) => ({ ...a, source: 'notes' as const, note: null }));
-  mergeAnswers(target, prefillFields(type, mode, data), answers, brands, approvers);
+  mergeAnswers(target, prefillFields(type, mode, data), answers, brands, approvers, skus);
   const filled = Object.keys(target.values).filter((id) => !(id in data.values));
   if (!filled.length) return { data, filled };
   // Only keep meta for what was filled here; brand misses must not drop existing answers.

@@ -21,6 +21,7 @@ import {
   type WorkType,
 } from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
+import { notifyRequestEvent } from '@creative-hub/jobs';
 import { eq, sql } from 'drizzle-orm';
 
 import { getDb } from '../db';
@@ -201,6 +202,16 @@ export async function submitDraft(
       briefVersion: 1,
       data: notice ? { workingDays: notice.workingDays, deadline: notice.deadline } : {},
     });
+    // In-app notifications, with the change they tell: the person involved and the link's
+    // owner hear it was sent; for an urgent one the approvers hear it waits for them.
+    await notifyRequestEvent(tx, request.id, { kind: 'request.sent' }, actorEmail);
+    if (urgent)
+      await notifyRequestEvent(
+        tx,
+        request.id,
+        { kind: 'approval.needed', workingDays: notice?.workingDays ?? null },
+        actorEmail,
+      );
     // Urgent requests wait for approval; the creation job is queued once approved (task 3.5).
     if (!urgent) {
       await tx

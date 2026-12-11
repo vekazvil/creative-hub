@@ -7,6 +7,7 @@ import {
   firstNames,
   formatDate,
   getWorkType,
+  renamedOnBoard,
   slackNoticeLine,
   slackNoticeOpen,
   type CardFlag,
@@ -62,6 +63,8 @@ export interface RequestCardRow {
   teamDraftDue?: string | null;
   teamFinalDeadline?: string | null;
   teamSummary?: string | null;
+  /** The item's name on the team's board; shown when they renamed it. */
+  teamItemName?: string | null;
   /** The last message in the project's Slack channel, and what this person has opened. */
   slackNoticeTs?: string | null;
   slackAuthor?: string | null;
@@ -115,6 +118,8 @@ export function RequestCard({
   const title =
     r.title ||
     (r.workType === CUSTOM_TYPE_ID ? 'Untitled AI form' : `New ${typeName.toLowerCase()}`);
+  // Renamed on the team's board: their name leads, the request's own stays underneath.
+  const renamed = renamedOnBoard(r.teamItemName, r.title);
   const flag: CardFlag | null = approval ? 'review' : cardFlag(r);
   const status = cardStatus(r);
   const dates = cardDates(r, today);
@@ -172,9 +177,14 @@ export function RequestCard({
           href={approval ? '/approvals' : `/requests/${r.id}`}
           className="outline-none after:absolute after:inset-0 after:rounded-2xl"
         >
-          {title}
+          {renamed ?? title}
         </Link>
       </h3>
+      {renamed && (
+        <p className="mt-0.5 truncate text-[13px] text-muted-foreground" title={title}>
+          Was “{title}”
+        </p>
+      )}
       <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{details.join(' · ')}</p>
       {via && (
         <div className="mt-2 space-y-0.5 text-[13px]">
