@@ -5,7 +5,6 @@ import {
   BellRing,
   ClipboardList,
   Link2,
-  ListChecks,
   LogOut,
   MessageCircle,
   MessageSquareText,
@@ -88,11 +87,6 @@ export function UserMenu({
           <DropdownMenuItem asChild className={item}>
             <Link href="/requests">
               <ClipboardList /> My requests
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild className={item}>
-            <Link href="/work">
-              <ListChecks /> My work
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild className={item}>

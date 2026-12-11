@@ -17,7 +17,7 @@ import { saveNotificationPrefs, saveTeamAssignmentNotifications } from '../actio
 const GROUPS: { id: NotificationGroup; title: string; adminOnly?: boolean }[] = [
   { id: 'requests', title: 'My requests' },
   { id: 'approvals', title: 'Approvals' },
-  { id: 'work', title: 'My work' },
+  { id: 'work', title: 'Your tasks' },
   { id: 'admin', title: 'Admin', adminOnly: true },
 ];
 

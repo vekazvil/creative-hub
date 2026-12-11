@@ -1,11 +1,11 @@
 'use client';
 
 import type { TeamPhase } from '@creative-hub/core';
-import { ExternalLink, FolderOpen, MessageSquarePlus, PackageCheck, Plus } from 'lucide-react';
+import { ExternalLink, MessageSquarePlus, PackageCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { LogoMark } from '@/components/brand/logo';
 import { Formatted } from '@/components/request/status-chat';
@@ -92,43 +92,27 @@ function useSidebar(
 const mainClass =
   'mx-auto flex h-[calc(100dvh-var(--header-h)-var(--footer-h)-1px)] max-w-6xl gap-4 2xl:max-w-7xl px-4 py-4 sm:px-6 sm:py-6';
 
-/** The Chat tab before the person has any chat: pick a project, or describe new work. */
-export function ChatHome({ sidebar }: { sidebar: SidebarData }) {
+/**
+ * The start of the Chat tab: the project list on the left, and the person's tasks with a chat
+ * about all of them (rendered on the server and passed in) in the middle.
+ */
+export function ChatHome({ sidebar, children }: { sidebar: SidebarData; children: ReactNode }) {
   const { props } = useSidebar(sidebar, {});
-  const count = sidebar.nodes.length;
   return (
     <main className={mainClass}>
       <ChatSidebar {...props} />
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center px-2 text-center">
-        <div className="absolute top-0 left-0 lg:hidden">
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto px-1 pb-6">
+        <div className="mb-3 lg:hidden">
           <MobileChats {...props} />
         </div>
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease }}
-          className="flex max-w-md flex-col items-center"
+          transition={{ duration: 0.5, ease }}
         >
-          <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-primary">
-            <FolderOpen className="size-6" aria-hidden />
-          </span>
-          <h1 className="mt-5 text-[26px] font-semibold tracking-[-0.02em]">
-            Pick a project to start
-          </h1>
-          <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
-            {count
-              ? 'Choose a project on the left to ask where it is, what is blocking it or what is due next.'
-              : 'Projects you are on show up on the left as soon as the team’s board lists them.'}
-          </p>
-          <Button asChild variant="secondary" className="mt-6">
-            <Link href="/chat?new=1">
-              <Plus aria-hidden />
-              Describe new work
-            </Link>
-          </Button>
+          {children}
         </motion.div>
       </div>
-      <ChatSidebarSpacer />
     </main>
   );
 }

@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
 
 import { getBrands } from '@/lib/brands';
-import { latestChat } from '@/lib/chats';
 import { sidebarData } from '@/lib/project-chats';
+import { WorkOverview } from '@/components/work/work-overview';
 import { requireSession } from '@/lib/session';
 
 import { Chat } from './chat';
@@ -12,8 +11,8 @@ import { ChatHome } from './project-chat';
 export const metadata: Metadata = { title: 'Chat' };
 
 /**
- * The Chat tab. Without parameters it opens the person's last chat of any kind, so it does not
- * repeat a start page; with none yet, it asks them to pick a project. A new request chat
+ * The Chat tab. Without parameters it starts on the person's tasks (what was "My work") with
+ * the projects on the left to open one for its own chat. A new request chat
  * starts from Home (?q=) or from New request in the list (?new=1); it is saved, and gets its
  * own address, with the first message.
  */
@@ -25,15 +24,16 @@ export default async function ChatPage({
   const { user } = await requireSession();
   const { q, new: fresh } = await searchParams;
   const startIntake = typeof q === 'string' || fresh !== undefined;
-  if (!startIntake) {
-    const last = await latestChat(user.email);
-    if (last) redirect(`/chat/${last.id}`);
-  }
   const [brands, sidebar] = await Promise.all([
     startIntake ? getBrands() : Promise.resolve([]),
     sidebarData(user),
   ]);
-  if (!startIntake) return <ChatHome sidebar={sidebar} />;
+  if (!startIntake)
+    return (
+      <ChatHome sidebar={sidebar}>
+        <WorkOverview user={user} />
+      </ChatHome>
+    );
   return (
     <Chat
       key="new"

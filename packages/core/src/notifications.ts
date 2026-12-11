@@ -522,7 +522,7 @@ export function workAssignedNotification(opts: {
     kind: 'work.assigned',
     title: 'You were assigned a task',
     body: opts.itemName,
-    href: '/work',
+    href: `/chat/p/${opts.itemId}`,
     actorEmail: null,
     data: { mondayItemId: opts.itemId },
     dedupeKey: `work.assigned:${opts.itemId}:${opts.since}`,

@@ -36,7 +36,6 @@ export function AppHeader({
         <nav aria-label="Main" className="hidden h-full items-center gap-1 md:flex">
           <NavLink href="/chat">Chat</NavLink>
           <NavLink href="/requests">My requests</NavLink>
-          <NavLink href="/work">My work</NavLink>
           <NavLink href="/links">Public links</NavLink>
           <NavLink href="/approvals">
             To approve

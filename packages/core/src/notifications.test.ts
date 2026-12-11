@@ -268,7 +268,7 @@ describe('newAssignments', () => {
     ).toMatchObject({
       recipientEmail: 'mia@x.com',
       kind: 'work.assigned',
-      href: '/work',
+      href: '/chat/p/i1',
       dedupeKey: 'work.assigned:i1:s',
     });
   });

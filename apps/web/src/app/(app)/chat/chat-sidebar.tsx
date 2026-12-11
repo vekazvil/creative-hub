@@ -6,9 +6,19 @@ import {
   type ProjectNode,
   type TeamPhase,
 } from '@creative-hub/core';
-import { ChevronRight, FolderOpen, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import {
+  ChevronRight,
+  FolderOpen,
+  ListChecks,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { ChatListItem } from '@/lib/chats';
@@ -107,6 +117,7 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
   }, [measure, filtered.length, intake.length, showAll]);
 
   const nothing = !mine.length && !all.length && !intake.length;
+  const pathname = usePathname();
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -117,6 +128,18 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
       >
         <Plus className="size-4" strokeWidth={2.5} aria-hidden />
         New request
+      </Link>
+      <Link
+        href="/chat"
+        onClick={onPick}
+        aria-current={pathname === '/chat' ? 'page' : undefined}
+        className={cn(
+          'mt-2 flex h-9 items-center gap-2 rounded-xl px-3 text-[14px] font-medium transition-colors hover:bg-muted',
+          pathname === '/chat' && 'bg-accent text-primary',
+        )}
+      >
+        <ListChecks className="size-4" aria-hidden />
+        Your tasks
       </Link>
 
       <label className="relative mt-3 block">
