@@ -22,8 +22,8 @@ export default async function LinksPage({
     <main className="mx-auto max-w-6xl px-4 pt-10 pb-24 sm:px-6">
       <h1 className="text-[34px] leading-tight font-semibold sm:text-[40px]">Public links</h1>
       <p className="mt-2 max-w-2xl text-[17px] text-muted-foreground">
-        Share a link with people outside Creative Hub. Anyone who has it can send a request without
-        an account. What comes in shows up here and in My requests.
+        Make a link for a reporter, someone outside Creative Hub. They send requests through it
+        without an account. What comes in shows up here and in My requests, with their name.
       </p>
 
       <CreateLink focus={fresh === '1'} />
@@ -40,6 +40,13 @@ export default async function LinksPage({
                 link={{
                   id: l.id,
                   label: l.label,
+                  reporter: l.reporterEmail
+                    ? {
+                        name: l.reporterName ?? l.reporterEmail,
+                        email: l.reporterEmail,
+                        company: l.reporterCompany,
+                      }
+                    : null,
                   url: `${origin}/l/${l.token}`,
                   active: !l.revokedAt,
                   createdAt: l.createdAt.toISOString(),

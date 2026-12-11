@@ -1,13 +1,13 @@
 import 'server-only';
 
 import { schema } from '@creative-hub/db';
-import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, max, ne, sql } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { randomBytes } from 'node:crypto';
 
 import { getDb } from './db';
 
-const { publicLinks, requests } = schema;
+const { publicLinks, requests, reporters } = schema;
 
 export type PublicLink = (typeof publicLinks)['$inferSelect'];
 
@@ -26,12 +26,130 @@ export function newToken(length = 12): string {
 
 const TOKEN_RE = /^[A-Za-z0-9]{8,32}$/;
 
-export async function createPublicLink(email: string, label?: string) {
-  const [row] = await getDb()
-    .insert(publicLinks)
-    .values({ token: newToken(), createdByEmail: email, label: label?.trim() || null })
+export interface ReporterInput {
+  name: string;
+  email: string;
+  company?: string | null;
+}
+
+/**
+ * The reporter with this email, made if new. An existing one keeps their record; a name or
+ * company given now only fills what was empty.
+ */
+export async function ensureReporter(by: string, input: ReporterInput) {
+  const db = getDb();
+  const email = input.email.trim().toLowerCase();
+  const [found] = await db
+    .select()
+    .from(reporters)
+    .where(sql`lower(${reporters.email}) = ${email}`)
+    .limit(1);
+  if (found) {
+    if (!found.company && input.company?.trim())
+      await db
+        .update(reporters)
+        .set({ company: input.company.trim() })
+        .where(eq(reporters.id, found.id));
+    return found;
+  }
+  const [row] = await db
+    .insert(reporters)
+    .values({
+      name: input.name.trim(),
+      email,
+      company: input.company?.trim() || null,
+      createdByEmail: by,
+    })
     .returning();
   return row!;
+}
+
+export async function createPublicLink(email: string, label: string, reporter: ReporterInput) {
+  const who = await ensureReporter(email, reporter);
+  const [row] = await getDb()
+    .insert(publicLinks)
+    .values({
+      token: newToken(),
+      createdByEmail: email,
+      label: label.trim() || null,
+      reporterId: who.id,
+    })
+    .returning();
+  return row!;
+}
+
+/** Names who an older link is for. Only its owner can. */
+export async function setLinkReporter(id: string, email: string, reporter: ReporterInput) {
+  const who = await ensureReporter(email, reporter);
+  await getDb()
+    .update(publicLinks)
+    .set({ reporterId: who.id })
+    .where(and(eq(publicLinks.id, id), eq(publicLinks.createdByEmail, email)));
+}
+
+/** Who a link was made for, if anyone. */
+export async function reporterOfLink(linkId: string | null) {
+  if (!linkId) return null;
+  const [row] = await getDb()
+    .select({ name: reporters.name, email: reporters.email, company: reporters.company })
+    .from(publicLinks)
+    .innerJoin(reporters, eq(reporters.id, publicLinks.reporterId))
+    .where(eq(publicLinks.id, linkId))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * Every reporter, for admins: their links (how many are on) and the requests sent through
+ * them, with the latest one.
+ */
+export async function listReporters() {
+  const db = getDb();
+  const [people, links, sent, latest] = await Promise.all([
+    db.select().from(reporters).orderBy(reporters.name),
+    db
+      .select({
+        reporterId: publicLinks.reporterId,
+        n: count(),
+        on: sql<number>`count(*) filter (where ${publicLinks.revokedAt} is null)`.mapWith(Number),
+        owners: sql<string[]>`array_agg(distinct ${publicLinks.createdByEmail})`,
+      })
+      .from(publicLinks)
+      .groupBy(publicLinks.reporterId),
+    db
+      .select({ reporterId: publicLinks.reporterId, n: count(), last: max(requests.submittedAt) })
+      .from(requests)
+      .innerJoin(publicLinks, eq(publicLinks.id, requests.publicLinkId))
+      .where(and(ne(requests.status, 'draft'), ne(requests.status, 'cancelled')))
+      .groupBy(publicLinks.reporterId),
+    db
+      .selectDistinctOn([publicLinks.reporterId], {
+        reporterId: publicLinks.reporterId,
+        id: requests.id,
+        title: requests.title,
+      })
+      .from(requests)
+      .innerJoin(publicLinks, eq(publicLinks.id, requests.publicLinkId))
+      .where(and(ne(requests.status, 'draft'), ne(requests.status, 'cancelled')))
+      .orderBy(publicLinks.reporterId, desc(requests.submittedAt)),
+  ]);
+  return people.map((p) => {
+    const l = links.find((x) => x.reporterId === p.id);
+    const s = sent.find((x) => x.reporterId === p.id);
+    const last = latest.find((x) => x.reporterId === p.id);
+    return {
+      id: p.id,
+      name: p.name,
+      email: p.email,
+      company: p.company,
+      links: l?.n ?? 0,
+      linksOn: l?.on ?? 0,
+      linkOwners: l?.owners ?? [],
+      sent: s?.n ?? 0,
+      lastSentAt: s?.last ?? null,
+      lastRequest: last ? { id: last.id, title: last.title } : null,
+    };
+  });
 }
 
 /** Turns a link off or back on. Only its owner can. */
@@ -58,8 +176,18 @@ export async function getActiveLink(token: string): Promise<PublicLink> {
 export async function listPublicLinks(email: string) {
   const db = getDb();
   const links = await db
-    .select()
+    .select({
+      id: publicLinks.id,
+      token: publicLinks.token,
+      label: publicLinks.label,
+      revokedAt: publicLinks.revokedAt,
+      createdAt: publicLinks.createdAt,
+      reporterName: reporters.name,
+      reporterEmail: reporters.email,
+      reporterCompany: reporters.company,
+    })
     .from(publicLinks)
+    .leftJoin(reporters, eq(reporters.id, publicLinks.reporterId))
     .where(eq(publicLinks.createdByEmail, email))
     .orderBy(desc(publicLinks.createdAt))
     .limit(100);

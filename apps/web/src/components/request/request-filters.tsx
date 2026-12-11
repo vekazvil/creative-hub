@@ -19,6 +19,7 @@ import {
   activeFilterCount,
   DUE_OPTIONS,
   filtersQuery,
+  NO_FILTERS,
   type DueFilter,
   type RequestFilters,
 } from '@/lib/requests/filters';
@@ -35,11 +36,13 @@ export function RequestFilterMenu({
   filters,
   types,
   brands,
+  reporters = [],
 }: {
   tab: string;
   filters: RequestFilters;
   types: Option[];
   brands: Option[];
+  reporters?: Option[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -47,7 +50,7 @@ export function RequestFilterMenu({
 
   const go = (next: RequestFilters) =>
     start(() => router.replace(`/requests${filtersQuery(tab, next)}`, { scroll: false }));
-  const toggle = (key: 'types' | 'brands', id: string) => {
+  const toggle = (key: 'types' | 'brands' | 'reporters', id: string) => {
     const set = new Set(filters[key]);
     if (set.has(id)) set.delete(id);
     else set.add(id);
@@ -111,6 +114,24 @@ export function RequestFilterMenu({
           </DropdownMenuCheckboxItem>
         ))}
 
+        {reporters.length > 0 && (
+          <>
+            <DropdownMenuSeparator className="my-1.5" />
+            <DropdownMenuLabel className={label}>Reporter</DropdownMenuLabel>
+            {reporters.map((r) => (
+              <DropdownMenuCheckboxItem
+                key={r.id}
+                className={item}
+                checked={filters.reporters.includes(r.id)}
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={() => toggle('reporters', r.id)}
+              >
+                {r.label}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </>
+        )}
+
         <DropdownMenuSeparator className="my-1.5" />
         <DropdownMenuLabel className={label}>Final files</DropdownMenuLabel>
         <DropdownMenuRadioGroup
@@ -137,7 +158,7 @@ export function RequestFilterMenu({
             <DropdownMenuSeparator className="my-1.5" />
             <button
               type="button"
-              onClick={() => go({ types: [], brands: [], due: null })}
+              onClick={() => go(NO_FILTERS)}
               className="w-full rounded-lg px-2.5 py-1.5 text-left text-[14px] font-medium text-primary hover:bg-accent"
             >
               Clear all filters
@@ -155,11 +176,13 @@ export function ActiveFilters({
   filters,
   types,
   brands,
+  reporters = [],
 }: {
   tab: string;
   filters: RequestFilters;
   types: Option[];
   brands: Option[];
+  reporters?: Option[];
 }) {
   if (activeFilterCount(filters) === 0) return null;
   const href = (next: RequestFilters) => `/requests${filtersQuery(tab, next)}`;
@@ -174,6 +197,11 @@ export function ActiveFilters({
       key: `b-${id}`,
       text: name(brands, id),
       href: href({ ...filters, brands: filters.brands.filter((x) => x !== id) }),
+    })),
+    ...filters.reporters.map((id) => ({
+      key: `r-${id}`,
+      text: `Reporter: ${name(reporters, id)}`,
+      href: href({ ...filters, reporters: filters.reporters.filter((x) => x !== id) }),
     })),
     ...(filters.due
       ? [
@@ -204,7 +232,7 @@ export function ActiveFilters({
         </Link>
       ))}
       <Link
-        href={href({ types: [], brands: [], due: null })}
+        href={href(NO_FILTERS)}
         scroll={false}
         replace
         className="px-2 text-[13px] font-medium text-primary hover:underline"

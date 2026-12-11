@@ -65,6 +65,41 @@ export function involvedEmail(
   return { to: p.to.email, subject: body.subject, text: `${body.text}${link}${why}` };
 }
 
+/**
+ * Emails to the reporter, the person outside Creative Hub a public link was made for: when
+ * their request is sent, when a draft is ready and when it is delivered. Same moments as the
+ * person involved; the words are for someone who sent the request themselves.
+ */
+export function reporterEmail(
+  kind: InvolvedEmailKind,
+  p: Omit<InvolvedEmailInput, 'requester'> & { linkOwner: string },
+): { to: string; subject: string; text: string } {
+  const hello = `Hi ${p.to.name?.split(/\s+/)[0] || 'there'},`;
+  const what = `${p.title} (${p.typeName}${p.brand ? `, ${p.brand}` : ''})`;
+  const dates = [
+    p.firstDraft && `First draft: ${p.firstDraft}`,
+    p.finalFiles && `Final files: ${p.finalFiles}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const body = {
+    sent: {
+      subject: `We got your request: ${p.title}`,
+      text: `${hello}\n\nThanks, your request reached the creative team: ${what}.${dates ? `\n\n${dates}` : ''}\n\nThe team may contact you when specs or files are missing.`,
+    },
+    draft_ready: {
+      subject: `Draft ready: ${p.title}`,
+      text: `${hello}\n\nA draft of ${what} is ready for review. ${p.linkOwner} will share it with you.`,
+    },
+    approved: {
+      subject: `Delivered: ${p.title}`,
+      text: `${hello}\n\n${what} is done and delivered.`,
+    },
+  }[kind];
+  const why = `\n\nYou get this because you sent this request through the link ${p.linkOwner} shared with you.`;
+  return { to: p.to.email, subject: body.subject, text: `${body.text}${why}` };
+}
+
 /** The email to the people who approve urgent requests, when one arrives. */
 export function approvalNeededEmail(p: {
   to: string;

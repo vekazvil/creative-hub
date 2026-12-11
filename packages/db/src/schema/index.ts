@@ -6,6 +6,7 @@ export * from './reliability';
 export * from './brands';
 export * from './chats';
 export * from './public-links';
+export * from './reporters';
 export * from './approvers';
 export * from './guest-access';
 export * from './team-status';

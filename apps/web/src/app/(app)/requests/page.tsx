@@ -58,6 +58,9 @@ export default async function RequestsPage({
   const typeOptions = result.typeIds
     .map((id) => ({ id, label: listType(id)?.name ?? id }))
     .sort((x, y) => x.label.localeCompare(y.label));
+  const reporterOptions = result.reporters
+    .map((r) => ({ id: r.id, label: r.name }))
+    .sort((x, y) => x.label.localeCompare(y.label));
   const brandOptions = result.brandCodes
     .map((id) => ({ id, label: brands.find((b) => b.code === id)?.name ?? id }))
     .sort((x, y) => x.label.localeCompare(y.label));
@@ -95,9 +98,21 @@ export default async function RequestsPage({
             );
           })}
         </nav>
-        <RequestFilterMenu tab={tab} filters={filters} types={typeOptions} brands={brandOptions} />
+        <RequestFilterMenu
+          tab={tab}
+          filters={filters}
+          types={typeOptions}
+          brands={brandOptions}
+          reporters={reporterOptions}
+        />
       </div>
-      <ActiveFilters tab={tab} filters={filters} types={typeOptions} brands={brandOptions} />
+      <ActiveFilters
+        tab={tab}
+        filters={filters}
+        types={typeOptions}
+        brands={brandOptions}
+        reporters={reporterOptions}
+      />
 
       {rows.length === 0 ? (
         <div className="mt-6 rounded-3xl bg-card px-6 py-16 text-center shadow-(--shadow-card)">

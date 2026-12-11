@@ -9,6 +9,7 @@ import {
   involvedEmail,
   involvedEmailsDue,
   involvedPerson,
+  reporterEmail,
   resolveWorkType,
   type InvolvedEmailKind,
   type RequestFormData,
@@ -22,6 +23,7 @@ import { getApprovers } from './approvers';
 import { getBrands } from './brands';
 import { getDb } from './db';
 import { getEmailSender } from './email';
+import { reporterOfLink } from './public-links';
 
 const { requests, briefVersions, events, teamStatuses, users } = schema;
 
@@ -92,6 +94,32 @@ async function sendInvolved(requestId: string, kind: InvolvedEmailKind) {
   await record(requestId, `involved.${kind}`, [facts.involved.email]);
 }
 
+/** The same moments for the reporter the public link was made for, if the request came that way. */
+async function sendReporter(requestId: string, kind: InvolvedEmailKind) {
+  if (await alreadySent(requestId, `reporter.${kind}`)) return;
+  const facts = await requestFacts(requestId);
+  if (!facts?.request.publicLinkId) return;
+  const reporter = await reporterOfLink(facts.request.publicLinkId);
+  if (!reporter) return;
+  // The link's owner or the person involved already hear about it.
+  const email = reporter.email.toLowerCase();
+  if (email === facts.request.requesterEmail.toLowerCase() || email === facts.involved?.email)
+    return;
+  const [owner] = await getDb()
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.email, facts.request.requesterEmail))
+    .limit(1);
+  await getEmailSender().send(
+    reporterEmail(kind, {
+      ...facts,
+      to: { name: reporter.name, email },
+      linkOwner: owner?.name || 'the creative team',
+    }),
+  );
+  await record(requestId, `reporter.${kind}`, [email]);
+}
+
 async function sendApprovalNeeded(requestId: string, workingDays: number | null) {
   if (await alreadySent(requestId, 'approval.needed')) return;
   const to = urgentApprovers();
@@ -123,6 +151,7 @@ export function notifyAfterSend(requestId: string, urgent: { workingDays: number
   after(async () => {
     try {
       await sendInvolved(requestId, 'sent');
+      await sendReporter(requestId, 'sent');
       if (urgent) await sendApprovalNeeded(requestId, urgent.workingDays);
     } catch (error) {
       console.error('[notify] emails after send failed', error);
@@ -131,7 +160,7 @@ export function notifyAfterSend(requestId: string, urgent: { workingDays: number
 }
 
 /**
- * "Draft ready" and "approved" for the person involved, from the team's Monday status as last
+ * "Draft ready" and "approved" for the person involved and the reporter, from the team's Monday status as last
  * read. Only requests whose "sent" email went out (sent since these emails exist), so finished
  * older requests do not email anyone.
  */
@@ -148,12 +177,19 @@ export async function notifyFromTeamStatus(requestIds: string[]) {
     .where(inArray(teamStatuses.requestId, requestIds.slice(0, 100)));
   for (const row of rows) {
     const due = involvedEmailsDue(row);
-    if (!due.length || !(await alreadySent(row.requestId, 'involved.sent'))) continue;
-    for (const kind of due) {
-      try {
-        await sendInvolved(row.requestId, kind);
-      } catch (error) {
-        console.error('[notify] status email failed', error);
+    if (!due.length) continue;
+    // Each only after its "sent" email went out, so older finished requests email nobody.
+    for (const [who, send] of [
+      ['involved', sendInvolved],
+      ['reporter', sendReporter],
+    ] as const) {
+      if (!(await alreadySent(row.requestId, `${who}.sent`))) continue;
+      for (const kind of due) {
+        try {
+          await send(row.requestId, kind);
+        } catch (error) {
+          console.error('[notify] status email failed', error);
+        }
       }
     }
   }

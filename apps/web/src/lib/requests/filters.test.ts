@@ -7,19 +7,22 @@ describe('request filters', () => {
     expect(parseFilters({ type: 'event,sell', brand: '01', due: 'week' })).toEqual({
       types: ['event', 'sell'],
       brands: ['01'],
+      reporters: [],
       due: 'week',
     });
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    expect(parseFilters({ reporter: `${id},nope` }).reporters).toEqual([id]);
     expect(parseFilters({ due: 'someday' }).due).toBeNull();
   });
 
   it('writes the query back without empty parts', () => {
-    expect(filtersQuery('active', { types: [], brands: [], due: null })).toBe('');
-    expect(filtersQuery('archived', { types: ['event'], brands: [], due: 'month' })).toBe(
-      '?tab=archived&type=event&due=month',
-    );
-    expect(filtersQuery('drafts', { types: [], brands: ['01'], due: null }, 3)).toBe(
-      '?tab=drafts&brand=01&page=3',
-    );
+    expect(filtersQuery('active', { types: [], brands: [], reporters: [], due: null })).toBe('');
+    expect(
+      filtersQuery('archived', { types: ['event'], brands: [], reporters: [], due: 'month' }),
+    ).toBe('?tab=archived&type=event&due=month');
+    expect(
+      filtersQuery('drafts', { types: [], brands: ['01'], reporters: ['r1'], due: null }, 3),
+    ).toBe('?tab=drafts&brand=01&reporter=r1&page=3');
   });
 });
 

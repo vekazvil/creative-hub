@@ -28,6 +28,7 @@ import { getBrands } from '@/lib/brands';
 import { env } from '@/lib/env';
 import { freshTeamStatus } from '@/lib/jobs';
 import { getRequestPlaces, ownLinkLabel, type withType } from '@/lib/requests/data';
+import { reporterOfLink } from '@/lib/public-links';
 import {
   APP_FILES,
   getTrackedRequest,
@@ -70,12 +71,13 @@ export async function RequestDetail({
   const decision = rejected || request.status === 'approved' ? await latestApproval(id) : null;
   // What the team's Monday item says now, before it is shown.
   await freshTeamStatus([id]);
-  const [places, team, brands, approvers, linkLabel] = await Promise.all([
+  const [places, team, brands, approvers, linkLabel, reporter] = await Promise.all([
     getRequestPlaces(id, env().MONDAY_ACCOUNT_URL || undefined),
     getTrackedRequest(id),
     getBrands(),
     getApprovers(),
     ownLinkLabel(request.publicLinkId, viewerEmail),
+    reporterOfLink(request.publicLinkId),
   ]);
   // Through a public link: who filled the form in, and (for the link's owner) which link.
   const sender = request.publicLinkId && data.contact?.email ? data.contact : null;
@@ -114,6 +116,13 @@ export async function RequestDetail({
     { label: 'Approver', value: answer(F.approver), people: peopleOf(F.approver) },
     { label: 'Owner', value: answer(F.owner), people: peopleOf(F.owner) },
     { label: 'Responsible', value: answer(F.responsible), people: peopleOf(F.responsible) },
+    {
+      label: 'Reporter',
+      value:
+        reporter &&
+        `${reporter.name} (${reporter.email})${reporter.company ? ` · ${reporter.company}` : ''}`,
+      people: reporter ? [{ name: reporter.name, email: reporter.email }] : undefined,
+    },
     {
       label: 'Sent by',
       value: sender && (sender.name ? `${sender.name} (${sender.email})` : sender.email),

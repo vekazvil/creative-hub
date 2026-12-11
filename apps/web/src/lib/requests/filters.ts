@@ -42,8 +42,12 @@ export type DueFilter = (typeof DUE_OPTIONS)[number]['id'];
 export interface RequestFilters {
   types: string[];
   brands: string[];
+  /** Reporter ids: requests sent through a public link made for them. */
+  reporters: string[];
   due: DueFilter | null;
 }
+
+export const NO_FILTERS: RequestFilters = { types: [], brands: [], reporters: [], due: null };
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -59,12 +63,13 @@ export function parseFilters(params: Params): RequestFilters {
   return {
     types: list(params.type),
     brands: list(params.brand),
+    reporters: list(params.reporter).filter((id) => /^[0-9a-f-]{36}$/i.test(id)),
     due: DUE_OPTIONS.some((o) => o.id === due) ? (due as DueFilter) : null,
   };
 }
 
 export function activeFilterCount(f: RequestFilters): number {
-  return f.types.length + f.brands.length + (f.due ? 1 : 0);
+  return f.types.length + f.brands.length + f.reporters.length + (f.due ? 1 : 0);
 }
 
 /** The query string for a tab, filters and page; empty parts are left out. */
@@ -73,6 +78,7 @@ export function filtersQuery(tab: string, f: RequestFilters, page = 1): string {
   if (tab !== 'active') q.set('tab', tab);
   if (f.types.length) q.set('type', f.types.join(','));
   if (f.brands.length) q.set('brand', f.brands.join(','));
+  if (f.reporters.length) q.set('reporter', f.reporters.join(','));
   if (f.due) q.set('due', f.due);
   if (page > 1) q.set('page', String(page));
   const s = q.toString();

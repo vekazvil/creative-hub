@@ -19,6 +19,9 @@ describe('isEmailAllowed', () => {
   const domains = ['vilore.com', 'bloomteq.com'];
   it('allows listed domains, case-insensitively', () => {
     expect(isEmailAllowed('ana@vilore.com', domains)).toBe(true);
+    // A plus address (for tests or filters) counts by its domain like any other.
+    expect(isEmailAllowed('vekaz+test@vilore.com', domains)).toBe(true);
+    expect(isEmailAllowed('vekaz+test@other.com', domains)).toBe(false);
     expect(isEmailAllowed('Edis@BloomTeq.com', domains)).toBe(true);
   });
   it('rejects other domains and look-alikes', () => {

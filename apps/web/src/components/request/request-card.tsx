@@ -49,6 +49,8 @@ export interface RequestCardRow {
   publicLinkId: string | null;
   /** Came through the viewer's own public link: its name (may be empty). */
   publicLinkLabel?: string | null;
+  /** Who the public link was made for. */
+  reporterName?: string | null;
   /** Who filled the form in through a public link: the name and email they gave. */
   sender?: { name?: string; email?: string } | null;
   /** From the team's Monday item, once it has been read. */
@@ -192,6 +194,12 @@ export function RequestCard({
             <Link2 className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">{via}</span>
           </p>
+          {r.reporterName && (
+            <p className="truncate" title={r.reporterName}>
+              <span className="text-muted-foreground">Reporter </span>
+              {r.reporterName}
+            </p>
+          )}
           {sender && (
             <p className="truncate" title={sender}>
               <span className="text-muted-foreground">Sent by </span>

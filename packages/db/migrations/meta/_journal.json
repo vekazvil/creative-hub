@@ -211,6 +211,13 @@
       "when": 1796927230640,
       "tag": "0029_item_watch",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797002792444,
+      "tag": "0030_reporters",
+      "breakpoints": true
     }
   ]
 }

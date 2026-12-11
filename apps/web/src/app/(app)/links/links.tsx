@@ -1,7 +1,16 @@
 'use client';
 
 import { CUSTOM_TYPE_ID, getWorkType, type RequestStatus } from '@creative-hub/core';
-import { Check, ChevronDown, Copy, ExternalLink, Link2, Plus } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  Link2,
+  Plus,
+  UserPlus,
+  UserRound,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
@@ -12,41 +21,170 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
-import { createLink, setLinkActive } from './actions';
+import {
+  createLink,
+  setLinkActive,
+  setReporter as saveReporter,
+  type ReporterForm,
+} from './actions';
 
-/** `focus`: opened from the header's "New public link", so the label field is ready to type in. */
+/** Name, email and company of the person a link is for. */
+function ReporterFields({
+  value,
+  onChange,
+  idPrefix,
+  focus = false,
+}: {
+  value: ReporterForm;
+  onChange: (next: ReporterForm) => void;
+  idPrefix: string;
+  focus?: boolean;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      <div>
+        <label htmlFor={`${idPrefix}-name`} className="mb-1 block text-[13px] font-medium">
+          Reporter’s name
+        </label>
+        <Input
+          id={`${idPrefix}-name`}
+          value={value.name}
+          onChange={(e) => onChange({ ...value, name: e.target.value })}
+          maxLength={80}
+          required
+          autoFocus={focus}
+          autoComplete="off"
+          placeholder="e.g. Maria Lopez"
+        />
+      </div>
+      <div>
+        <label htmlFor={`${idPrefix}-email`} className="mb-1 block text-[13px] font-medium">
+          Reporter’s email
+        </label>
+        <Input
+          id={`${idPrefix}-email`}
+          type="email"
+          value={value.email}
+          onChange={(e) => onChange({ ...value, email: e.target.value })}
+          maxLength={200}
+          required
+          autoComplete="off"
+          placeholder="maria@agency.com"
+        />
+      </div>
+      <div>
+        <label htmlFor={`${idPrefix}-company`} className="mb-1 block text-[13px] font-medium">
+          Company <span className="font-normal text-muted-foreground">(optional)</span>
+        </label>
+        <Input
+          id={`${idPrefix}-company`}
+          value={value.company ?? ''}
+          onChange={(e) => onChange({ ...value, company: e.target.value })}
+          maxLength={80}
+          autoComplete="off"
+          placeholder="e.g. H-E-B"
+        />
+      </div>
+    </div>
+  );
+}
+
+const EMPTY_REPORTER: ReporterForm = { name: '', email: '', company: '' };
+
+/**
+ * A new link is made for one reporter: the person outside Creative Hub who will use it. They
+ * get the request's emails and show as the reporter on what they send. `focus`: opened from the
+ * header's "New public link", so the first field is ready to type in.
+ */
 export function CreateLink({ focus = false }: { focus?: boolean }) {
+  const [reporter, setReporter] = useState<ReporterForm>(EMPTY_REPORTER);
   const [label, setLabel] = useState('');
   const [pending, start] = useTransition();
 
   return (
     <form
-      className="mt-8 flex flex-col gap-3 rounded-3xl bg-card p-5 shadow-(--shadow-card) sm:flex-row sm:items-center"
+      className="mt-8 space-y-4 rounded-3xl bg-card p-5 shadow-(--shadow-card) sm:p-6"
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          await createLink(label);
+          const res = await createLink(label, reporter);
+          if ('error' in res) {
+            toast.error(res.error);
+            return;
+          }
           setLabel('');
-          toast.success('Link created. Copy it and share it.');
+          setReporter(EMPTY_REPORTER);
+          toast.success('Link created. Copy it and share it with the reporter.');
         });
       }}
     >
-      <label htmlFor="link-label" className="sr-only">
-        What the link is for
-      </label>
-      <Input
-        id="link-label"
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-        maxLength={80}
-        autoFocus={focus}
-        placeholder="What it’s for, e.g. H-E-B team or Pizza Expo agency"
-        className="sm:flex-1"
-      />
-      <Button type="submit" loading={pending}>
-        {!pending && <Plus aria-hidden />}
-        Create link
+      <div>
+        <h2 className="text-[17px] font-semibold">New link</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Who is it for? The reporter gets an email when their request is sent, when a draft is
+          ready and when it’s delivered.
+        </p>
+      </div>
+      <ReporterFields value={reporter} onChange={setReporter} idPrefix="new-link" focus={focus} />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="sm:flex-1">
+          <label htmlFor="link-label" className="mb-1 block text-[13px] font-medium">
+            What it’s for <span className="font-normal text-muted-foreground">(optional)</span>
+          </label>
+          <Input
+            id="link-label"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            maxLength={80}
+            placeholder="e.g. Pizza Expo booth"
+          />
+        </div>
+        <Button type="submit" loading={pending}>
+          {!pending && <Plus aria-hidden />}
+          Create link
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** For a link made before reporters existed: name who it is for. */
+function AddReporter({ linkId }: { linkId: string }) {
+  const [open, setOpen] = useState(false);
+  const [reporter, setReporter] = useState<ReporterForm>(EMPTY_REPORTER);
+  const [pending, start] = useTransition();
+  if (!open)
+    return (
+      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+        <UserPlus aria-hidden />
+        Add reporter
       </Button>
+    );
+  return (
+    <form
+      className="mt-3 w-full space-y-3 rounded-2xl bg-muted/50 p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const res = await saveReporter(linkId, reporter);
+          if ('error' in res) {
+            toast.error(res.error);
+            return;
+          }
+          setOpen(false);
+          toast.success('Reporter added to the link.');
+        });
+      }}
+    >
+      <ReporterFields value={reporter} onChange={setReporter} idPrefix={`link-${linkId}`} focus />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" loading={pending}>
+          Save reporter
+        </Button>
+      </div>
     </form>
   );
 }
@@ -54,6 +192,7 @@ export function CreateLink({ focus = false }: { focus?: boolean }) {
 interface LinkView {
   id: string;
   label: string | null;
+  reporter: { name: string; email: string; company: string | null } | null;
   url: string;
   active: boolean;
   createdAt: string;
@@ -108,6 +247,21 @@ export function LinkCard({ link }: { link: LinkView }) {
               {link.active ? 'On' : 'Off'}
             </span>
           </div>
+          {link.reporter ? (
+            <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[15px]">
+              <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="text-muted-foreground">Reporter</span>
+              <span className="truncate font-medium" title={link.reporter.email}>
+                {link.reporter.name}
+              </span>
+              <span className="truncate text-muted-foreground">
+                · {link.reporter.email}
+                {link.reporter.company ? ` · ${link.reporter.company}` : ''}
+              </span>
+            </p>
+          ) : (
+            <p className="mt-1 text-sm text-muted-foreground">No reporter yet</p>
+          )}
           <p className="mt-1 text-sm text-muted-foreground">
             Created {day.format(new Date(link.createdAt))}
           </p>
@@ -128,6 +282,12 @@ export function LinkCard({ link }: { link: LinkView }) {
           {link.active ? 'Turn off' : 'Turn on'}
         </Button>
       </div>
+
+      {!link.reporter && (
+        <div className="mt-3">
+          <AddReporter linkId={link.id} />
+        </div>
+      )}
 
       <div className="mt-5 flex items-center gap-2 rounded-2xl bg-muted/60 p-1.5 pl-4">
         <code

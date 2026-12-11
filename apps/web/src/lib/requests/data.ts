@@ -250,8 +250,14 @@ const seenBy = (email: string) =>
  * A request that came through a public link: the link's name, shown only to the person who
  * made the link, and who filled the form in (the name and email they gave).
  */
+/** Who the request's public link was made for, if anyone. Shown to everyone who sees it. */
+const reporterName = sql<
+  string | null
+>`(select r.name from public_links pl join reporters r on r.id = pl.reporter_id where pl.id = ${requests.publicLinkId})`;
+
 const linkColumns = {
   publicLinkLabel: publicLinks.label,
+  reporterName,
   sender: sql<{ name?: string; email?: string } | null>`${requests.draft}->'contact'`,
 };
 const ownLink = (email: string) =>
@@ -329,6 +335,13 @@ function filterConditions(f: RequestFilters, today: string): SQL[] {
   const c: SQL[] = [];
   if (f.types.length) c.push(inArray(requests.workType, f.types));
   if (f.brands.length) c.push(inArray(requests.brandCode, f.brands));
+  if (f.reporters.length)
+    c.push(
+      sql`${requests.publicLinkId} in (select id from public_links where reporter_id in (${sql.join(
+        f.reporters.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )}))`,
+    );
   if (f.due === 'none') c.push(isNull(requests.finalFilesOn));
   else if (f.due === 'overdue') c.push(lt(requests.finalFilesOn, today));
   else if (f.due) {
@@ -362,7 +375,7 @@ export async function queryOwnRequests(
         ]
       : [desc(requests.updatedAt), desc(requests.id)];
 
-  const [byTabGroup, types, brands] = await Promise.all([
+  const [byTabGroup, types, brands, reporterRows] = await Promise.all([
     db
       .select({ tab: tabOf, group: groupRank, n: count() })
       .from(requests)
@@ -372,6 +385,12 @@ export async function queryOwnRequests(
       .groupBy(sql`1`, sql`2`),
     db.selectDistinct({ id: requests.workType }).from(requests).where(mine),
     db.selectDistinct({ id: requests.brandCode }).from(requests).where(mine),
+    db
+      .selectDistinct({ id: schema.reporters.id, name: schema.reporters.name })
+      .from(requests)
+      .innerJoin(publicLinks, eq(publicLinks.id, requests.publicLinkId))
+      .innerJoin(schema.reporters, eq(schema.reporters.id, publicLinks.reporterId))
+      .where(mine),
   ]);
 
   const tabCounts = Object.fromEntries(
@@ -434,6 +453,8 @@ export async function queryOwnRequests(
     groupCounts,
     typeIds: types.map((t) => t.id),
     brandCodes: brands.map((b) => b.id).filter((c): c is string => !!c),
+    /** Reporters whose links brought in some of these requests. */
+    reporters: reporterRows,
   };
 }
 
