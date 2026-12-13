@@ -20,6 +20,11 @@ const AUTH_PAGES = [
 const PUBLIC_PAGES = ['/l', '/track'];
 /** Where the access key is typed in. Open to everyone. */
 const ACCESS_PAGE = '/access';
+/**
+ * The survey at close (/s/<token>): open to whoever has the link from the email. The token is
+ * the key; the page shows only the name of the request.
+ */
+const SURVEY_PAGE = '/s';
 
 const under = (pathname: string, p: string) => pathname === p || pathname.startsWith(`${p}/`);
 
@@ -33,7 +38,7 @@ export async function proxy(request: NextRequest) {
     url.searchParams.set('next', pathname + search);
     return NextResponse.redirect(url);
   }
-  if (under(pathname, ACCESS_PAGE)) return NextResponse.next();
+  if (under(pathname, ACCESS_PAGE) || under(pathname, SURVEY_PAGE)) return NextResponse.next();
   const hasSession = !!getSessionCookie(request);
   const isAuthPage = AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 

@@ -24,7 +24,7 @@ import {
   type FormAssistInput,
   type FormAssistResult,
 } from '@/lib/form-assist';
-import { getActiveLink } from '@/lib/public-links';
+import { getActiveLink, rememberSender } from '@/lib/public-links';
 import { formDataSchema, getPublicRequest, PUBLIC_SENDER_EMAIL } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
 import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
@@ -211,6 +211,12 @@ export async function submitPublicRequest(
     requesterEmail: who.data.email,
   });
   if (!res.ok) return res;
+  // Kept on People as a reporter; the request is sent whether or not this works.
+  try {
+    await rememberSender(link.createdByEmail, who.data);
+  } catch (error) {
+    console.error('[public link] sender not saved as reporter', error);
+  }
   await signInGuest(who.data.email);
   redirect(`/l/${token}/r/${id}`);
 }

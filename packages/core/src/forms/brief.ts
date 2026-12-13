@@ -1,6 +1,7 @@
 import { subitemsText } from './process';
 import type { RequestMode } from '../enums';
 import { approverLabel, findApprover, type Approver } from './approvers';
+import { contactFollowUps, contactsLabel } from './contacts';
 import { brandCodes, brandLabel, findBrand, type Brand } from './brands';
 import {
   buildSections,
@@ -66,6 +67,7 @@ export function displayValue(
       })
       .join(', ');
   if (field.kind === 'merch_items' && Array.isArray(value)) return merchItemsLabel(value);
+  if (field.kind === 'contacts') return contactsLabel(value);
   if (Array.isArray(value)) return value.join(', ');
   if (field.kind === 'date') return formatDate(value!);
   if (field.kind === 'person') {
@@ -215,8 +217,11 @@ export function buildBrief(
         row(F.owner),
         row(F.responsible),
         row(F.contact),
+        row(F.outsideContacts),
         { id: F.requester, label: 'Requester', value: requester },
         { label: 'Subitems', value: subitemsText(type, data) },
+        // Contacts nobody can reach yet: the team follows up, the request is sent either way.
+        ...contactFollowUps(data.values).map((task) => ({ label: 'Follow-up', value: task })),
         // Answers to the PM agent's questions, so the team sees them with the brief.
         ...(data.pm?.answered ?? []).map((a, i) => ({
           label: `PM · ${PM_SKILLS.find((s) => s.id === a.skill)?.name ?? a.skill}${i ? ` (${i + 1})` : ''}`,

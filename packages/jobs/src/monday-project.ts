@@ -1,4 +1,10 @@
-import { F, processPlan, type RequestFormData, type WorkType } from '@creative-hub/core';
+import {
+  F,
+  projectTasks,
+  type ProjectPlanOptions,
+  type RequestFormData,
+  type WorkType,
+} from '@creative-hub/core';
 
 /*
  * How a submitted request looks on the Creative Projects Master Board (option A): one item in
@@ -86,8 +92,10 @@ export function mondayProjectPlan(opts: {
   brand: { code: string; short: string | null; name: string };
   briefUrl: string;
   driveUrl?: string;
+  /** Add the tasks of a complex request (TAILORED_PLAN). */
+  tailored?: boolean;
 }): MondayProjectPlan {
-  const { type, data, project, brand, briefUrl, driveUrl } = opts;
+  const { type, data, project, brand, briefUrl, driveUrl, tailored } = opts;
   const v = data.values;
   const values: Record<string, unknown> = {
     [COL.status]: { label: 'Planning' },
@@ -117,13 +125,20 @@ export function mondayProjectPlan(opts: {
     group: MONDAY_GROUP,
     values,
     people,
-    subitems: processSubitems(type, data, project.name),
+    subitems: processSubitems(type, data, project.name, { tailored }),
   };
 }
 
-/** The steps of the work as subitem names, once per piece for a campaign. None for website work. */
-export function processSubitems(type: WorkType, data: RequestFormData, title: string): string[] {
-  return processPlan(type, data).flatMap((p) =>
-    p.steps.map((step) => `${p.piece ?? title} – ${step}`),
-  );
+/**
+ * The tasks of the project as subitem names: the steps of the work (once per piece for a
+ * campaign, none for website work), a follow-up for every outside contact nobody can reach yet,
+ * and with `tailored` the extra tasks of a complex request. See `projectTasks` in core.
+ */
+export function processSubitems(
+  type: WorkType,
+  data: RequestFormData,
+  title: string,
+  opts: ProjectPlanOptions = {},
+): string[] {
+  return projectTasks(type, data, title, opts);
 }

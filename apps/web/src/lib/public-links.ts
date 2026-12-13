@@ -1,13 +1,13 @@
 import 'server-only';
 
 import { schema } from '@creative-hub/db';
-import { and, count, desc, eq, inArray, isNull, max, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { randomBytes } from 'node:crypto';
 
 import { getDb } from './db';
 
-const { publicLinks, requests, reporters } = schema;
+const { publicLinks, requests, reporters, users } = schema;
 
 export type PublicLink = (typeof publicLinks)['$inferSelect'];
 
@@ -64,6 +64,23 @@ export async function ensureReporter(by: string, input: ReporterInput) {
   return row!;
 }
 
+/**
+ * Whoever sends a request through a public link is kept as a reporter, so the team has a record
+ * of the people outside Creative Hub who ask for work, also on a shared link made for nobody in
+ * particular. Someone with an account is not a reporter.
+ */
+export async function rememberSender(linkOwnerEmail: string, input: ReporterInput) {
+  const email = input.email.trim().toLowerCase();
+  if (!email || !input.name.trim()) return;
+  const [account] = await getDb()
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${email}`)
+    .limit(1);
+  if (account) return;
+  await ensureReporter(linkOwnerEmail, { name: input.name, email });
+}
+
 export async function createPublicLink(email: string, label: string, reporter: ReporterInput) {
   const who = await ensureReporter(email, reporter);
   const [row] = await getDb()
@@ -105,6 +122,12 @@ export async function reporterOfLink(linkId: string | null) {
  */
 export async function listReporters() {
   const db = getDb();
+  // A reporter's requests: through a link made for them, or sent with their email through any
+  // public link (a shared link names nobody, the sender gives name and email when sending).
+  const sentBy = or(
+    eq(publicLinks.reporterId, reporters.id),
+    sql`lower(${requests.requesterEmail}) = lower(${reporters.email})`,
+  );
   const [people, links, sent, latest] = await Promise.all([
     db.select().from(reporters).orderBy(reporters.name),
     db
@@ -117,21 +140,23 @@ export async function listReporters() {
       .from(publicLinks)
       .groupBy(publicLinks.reporterId),
     db
-      .select({ reporterId: publicLinks.reporterId, n: count(), last: max(requests.submittedAt) })
+      .select({ reporterId: reporters.id, n: count(), last: max(requests.submittedAt) })
       .from(requests)
       .innerJoin(publicLinks, eq(publicLinks.id, requests.publicLinkId))
+      .innerJoin(reporters, sentBy)
       .where(and(ne(requests.status, 'draft'), ne(requests.status, 'cancelled')))
-      .groupBy(publicLinks.reporterId),
+      .groupBy(reporters.id),
     db
-      .selectDistinctOn([publicLinks.reporterId], {
-        reporterId: publicLinks.reporterId,
+      .selectDistinctOn([reporters.id], {
+        reporterId: reporters.id,
         id: requests.id,
         title: requests.title,
       })
       .from(requests)
       .innerJoin(publicLinks, eq(publicLinks.id, requests.publicLinkId))
+      .innerJoin(reporters, sentBy)
       .where(and(ne(requests.status, 'draft'), ne(requests.status, 'cancelled')))
-      .orderBy(publicLinks.reporterId, desc(requests.submittedAt)),
+      .orderBy(reporters.id, desc(requests.submittedAt)),
   ]);
   return people.map((p) => {
     const l = links.find((x) => x.reporterId === p.id);

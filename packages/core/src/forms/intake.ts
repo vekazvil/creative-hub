@@ -6,6 +6,7 @@ import { resolveProductAnswer, skusOfRequest, type SkuProduct } from '../skus';
 import { approverLabel, matchApprover, type Approver } from './approvers';
 import { brandLabel, matchBrand, type Brand } from './brands';
 import { formatDate } from './brief';
+import { cleanContacts, CONTACT_ROLES } from './contacts';
 import { intakeGuide } from './intake-guides';
 import { cleanPersonAnswer } from './involved';
 import { cleanMerchItem, type MerchGroup } from './merch';
@@ -255,6 +256,7 @@ export function intakeInstructions(
     `- date fields: YYYY-MM-DD, only for dates the requester gave. Today is ${today} (Texas). Resolve "next Friday" etc. from today. A date without a year is its next occurrence (never a past date).`,
     '- products field: one value per product, the whole name or SKU number in one value, as the requester wrote it ("chipotle 6 10" is one product, never one value per word). The system finds it in the product list; do not add a brand or a SKU they did not say.',
     '- brand field: one value per brand, the brand code (e.g. "01") when the brand is in the list below, also when the requester used another name for it. Several brands are fine. If they name a brand that is not in the list, return the name exactly as they said it; it goes to an admin, so ask which listed brand it belongs under.',
+    `- contacts field (an outside contact at a retailer or a vendor, e.g. the Walmart rep, the printer, the photo studio; never someone inside the company): one value per contact, exactly "Role|Name|Company|Email|Phone|Note" with Role one of ${CONTACT_ROLES.join(', ')}. Leave a part empty when it was not said, and put what was said about it in Note, e.g. "Retailer|Mike|Walmart|||email to follow". A partial contact is fine: fill it and never ask for the missing parts. Return all contacts of the request, not only the new one.`,
     '- person field (the person involved: who knows more about the request, or approves it): the email of one person from the people list below. If the requester names someone who is not on the list, ask for their email and, once you have both, return exactly "Name <email>" (e.g. "Pedro Ruiz <pedro@partner.com>"), never the email alone; a name alone is not enough.',
     '- Return only answers that are new or changed in this turn.',
     '',
@@ -627,6 +629,8 @@ function cleanValue(f: FieldDef, values: string[]): FieldValue | undefined {
       ];
       return ok.length ? ok : undefined;
     }
+    case 'contacts':
+      return cleanContacts(vals);
     case 'choice':
       return f.options!.includes(vals[0]!) ? vals[0] : undefined;
     case 'date':

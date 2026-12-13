@@ -17,6 +17,7 @@ import {
   PencilLine,
   RefreshCw,
   Send,
+  Star,
   TriangleAlert,
   UserPlus,
   type LucideIcon,
@@ -51,6 +52,8 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   'team.updated': PencilLine,
   'team.comment': MessageSquare,
   'work.assigned': UserPlus,
+  'survey.requested': Star,
+  'survey.answered': Star,
 };
 
 const TONES: Record<NotificationTone, string> = {

@@ -62,6 +62,7 @@ export function prefillInstructions(opts: {
     '- merch_items field: one value per item, "Item|colors" with Item spelled exactly as one of the options, e.g. "T-shirt|black, white" or "Mug" when no colors were given. An item not on the list goes to the Other field as text.',
     `- date fields: YYYY-MM-DD, only for dates the description gives. Today is ${today} (Texas). Resolve "next Friday" etc. from today. A date without a year is its next occurrence (never a past date).`,
     '- brand field: one value per brand, the brand code (e.g. "01") from the list below, also when another name for it is used. If the brand is not on the list, leave it out.',
+    '- contacts field (an outside contact at a retailer or a vendor, never someone inside the company): one value per contact, exactly "Role|Name|Company|Email|Phone|Note" with Role one of Retailer, Vendor, Other. Leave a part empty when the description does not give it, e.g. "Retailer|Mike|Walmart|||email to follow".',
     '- person field: the email of one person from the approvers list below, only when the description names them; someone not on the list only when the description gives their email too, as "Name <email>". Otherwise leave it out.',
     '- Plain punctuation: no em dashes (—).',
     '',

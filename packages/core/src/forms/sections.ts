@@ -1,4 +1,5 @@
 import type { RequestMode } from '../enums';
+import { asksOutsideContacts, OUTSIDE_CONTACTS_FIELD } from './contacts';
 import {
   MERCH_GROUPS,
   merchItemNamesOf,
@@ -43,6 +44,7 @@ export const F = {
   owner: 'owner',
   responsible: 'responsible',
   contact: 'point_of_contact',
+  outsideContacts: OUTSIDE_CONTACTS_FIELD,
   priority: 'priority',
   freedom: 'creative_freedom',
   budget: 'budget',
@@ -204,6 +206,18 @@ function dateFields(type: WorkType): FieldDef[] {
   ];
 }
 
+/**
+ * The point of contact at a retailer or vendor, when one is part of the job. Never required: a
+ * partial contact is accepted and the missing details become a follow-up task for the team.
+ */
+const outsideContactsField: FieldDef = {
+  id: F.outsideContacts,
+  label: 'Retailer or vendor contact',
+  kind: 'contacts',
+  required: false,
+  hint: 'The outside person for this job, e.g. the retailer rep, the printer or the studio. A name is enough: missing details become a follow-up for the team.',
+};
+
 const budgetFields: FieldDef[] = [
   {
     id: F.budget,
@@ -289,7 +303,10 @@ export function buildSections(
       eyebrow: 'Dates and contact',
       title: 'When and who',
       intro: 'Real calendar dates only, counted in Texas working days.',
-      fields: dateFields(type),
+      fields: [
+        ...dateFields(type),
+        ...(asksOutsideContacts(type, data?.values) ? [outsideContactsField] : []),
+      ],
     },
     { id: 'basics', eyebrow: 'For every request', title: 'Basics', fields: basics(type) },
   ];

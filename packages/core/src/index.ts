@@ -17,3 +17,4 @@ export * from './my-work';
 export * from './notifications';
 export * from './project-chat';
 export * from './item-watch';
+export * from './survey';

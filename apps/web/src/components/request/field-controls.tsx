@@ -4,11 +4,16 @@ import {
   approverLabel,
   brandCodes,
   brandLabel,
+  CONTACT_ROLES,
+  contactEntry,
+  contactReachable,
   findApprover,
   findBrand,
   involvedPerson,
   isEmail,
+  MAX_OUTSIDE_CONTACTS,
   MERCH_GROUPS,
+  parseContact,
   personValue,
   merchItemEntry,
   parseMerchItem,
@@ -18,6 +23,7 @@ import {
   type Approver,
   type Brand,
   type FieldDef,
+  type OutsideContact,
   type FieldValue,
   type UploadedFileRef,
 } from '@creative-hub/core';
@@ -69,6 +75,8 @@ export function FieldControl(props: ControlProps) {
       return <ProductsPicker {...props} />;
     case 'merch_items':
       return <MerchItems {...props} />;
+    case 'contacts':
+      return <OutsideContacts {...props} />;
     case 'file':
       return <FilePicker {...props} />;
     case 'auto':
@@ -266,6 +274,105 @@ function MerchItems({ id, field, value, onChange }: ControlProps) {
             </label>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Outside contacts: the retailer rep, the printer, the studio. Every part is optional, so a
+ * half-known contact can be written down; one without email and phone says a follow-up comes.
+ */
+function OutsideContacts({ id, value, onChange }: ControlProps) {
+  const rows = Array.isArray(value) ? value.map(parseContact) : [];
+  const save = (next: OutsideContact[]) => onChange(next.map(contactEntry));
+  const set = (i: number, patch: Partial<OutsideContact>) =>
+    save(rows.map((r, n) => (n === i ? { ...r, ...patch } : r)));
+  const input = (
+    i: number,
+    key: 'name' | 'company' | 'email' | 'phone' | 'note',
+    label: string,
+    placeholder: string,
+    type: 'text' | 'email' | 'tel' = 'text',
+  ) => (
+    <input
+      type={type}
+      value={rows[i]![key]}
+      onChange={(e) => set(i, { [key]: e.target.value.replace(/\|/g, '/') })}
+      placeholder={placeholder}
+      aria-label={`${label} of contact ${i + 1}`}
+      autoComplete="off"
+      className={cn(inputBase, 'h-11')}
+    />
+  );
+  return (
+    <div role="group" aria-labelledby={`${id}-label`} className="space-y-3">
+      {rows.map((row, i) => {
+        const named = !!(row.name.trim() || row.company.trim());
+        return (
+          <div key={i} className="space-y-3 rounded-2xl border border-input p-4">
+            <div className="flex items-center gap-2">
+              <div role="radiogroup" aria-label={`Kind of contact ${i + 1}`} className="flex gap-2">
+                {CONTACT_ROLES.map((role) => {
+                  const on = row.role === role;
+                  return (
+                    <button
+                      key={role}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => set(i, { role })}
+                      className={cn(
+                        'h-9 rounded-full border px-3.5 text-[14px] transition-all duration-200 ease-(--ease-apple) focus-visible:ring-4 focus-visible:ring-ring/25 focus-visible:outline-none active:scale-[0.97]',
+                        on
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-input bg-background hover:border-foreground/30',
+                      )}
+                    >
+                      {role}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => save(rows.filter((_, n) => n !== i))}
+                aria-label={`Remove contact ${i + 1}`}
+                title="Remove this contact"
+                className="ml-auto flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/25 focus-visible:outline-none"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {input(i, 'name', 'Name', 'Name, e.g. Mike')}
+              {input(i, 'company', 'Company', 'Company, e.g. Walmart')}
+              {input(i, 'email', 'Email', 'Email, if you have it', 'email')}
+              {input(i, 'phone', 'Phone', 'Phone, if you have it', 'tel')}
+            </div>
+            {input(i, 'note', 'Note', 'Anything else, e.g. email to follow')}
+            {named && !contactReachable(row) && (
+              <p className="text-sm text-muted-foreground">
+                No email or phone yet. That is fine: the team gets a follow-up task for it.
+              </p>
+            )}
+          </div>
+        );
+      })}
+      {rows.length < MAX_OUTSIDE_CONTACTS && (
+        <button
+          type="button"
+          onClick={() =>
+            save([
+              ...rows,
+              { role: 'Retailer', name: '', company: '', email: '', phone: '', note: '' },
+            ])
+          }
+          className="inline-flex h-10 items-center gap-1.5 rounded-full border border-input bg-background px-4 text-[15px] transition-all duration-200 ease-(--ease-apple) hover:border-foreground/30 focus-visible:ring-4 focus-visible:ring-ring/25 focus-visible:outline-none active:scale-[0.97]"
+        >
+          <Plus className="size-4" aria-hidden />
+          {rows.length ? 'Add another contact' : 'Add a contact'}
+        </button>
       )}
     </div>
   );

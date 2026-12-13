@@ -133,6 +133,7 @@ export async function RequestDetail({
       value: linkLabel === null ? null : linkLabel || 'Yes',
     },
     { label: 'Person involved', value: answer(F.contact), people: peopleOf(F.contact) },
+    { label: 'Retailer or vendor contact', value: answer(F.outsideContacts) },
     { label: 'Sent', value: request.submittedAt && formatDate(day(request.submittedAt)) },
     {
       label: 'Time tracked',

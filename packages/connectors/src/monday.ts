@@ -157,6 +157,18 @@ export async function createMondaySubitem(parentItemId: string, name: string) {
   return d.create_subitem.id;
 }
 
+/**
+ * A comment (update) on an item, e.g. the requester's feedback at close. Adds only; the body is
+ * simple HTML. Returns the id of the update.
+ */
+export async function createMondayUpdate(itemId: string, body: string) {
+  const d = await mondayQuery<{ create_update: { id: string } }>(
+    `mutation($i:ID!, $b:String!){ create_update(item_id:$i, body:$b){ id } }`,
+    { i: itemId, b: body },
+  );
+  return d.create_update.id;
+}
+
 /** Monday user ids for these emails; unknown emails are left out. */
 export async function findMondayUserIds(emails: string[]) {
   if (!emails.length) return new Map<string, number>();

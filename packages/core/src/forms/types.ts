@@ -15,6 +15,7 @@ export type FieldKind =
   | 'people' // several from the approvers list; stores their emails
   | 'products' // Brandfolder products by brand and SKU, plus free text; one per line
   | 'merch_items' // merch items from the list, each with its colours ("T-shirt|black, white")
+  | 'contacts' // outside contacts, one per entry ("Role|Name|Company|Email|Phone|Note")
   | 'auto'; // filled by the system, read-only
 
 export interface FieldDef {
@@ -75,7 +76,7 @@ export interface RawField {
   /** Only when the label changed after answers were stored: keeps the key they were saved under. */
   id?: string;
   label: string;
-  kind: Exclude<FieldKind, 'brand' | 'person' | 'people' | 'products' | 'auto'>;
+  kind: Exclude<FieldKind, 'brand' | 'person' | 'people' | 'products' | 'contacts' | 'auto'>;
   req?: boolean;
   opts?: string[];
   ph?: string;

@@ -21,6 +21,8 @@ export const NOTIFICATION_KINDS = [
   'team.updated',
   'team.comment',
   'work.assigned',
+  'survey.requested',
+  'survey.answered',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -125,6 +127,18 @@ export const NOTIFICATION_META: Record<
     group: 'work',
     label: 'Task assigned',
     description: 'You were made responsible for a task on the team’s board.',
+    tone: 'neutral',
+  },
+  'survey.requested': {
+    group: 'requests',
+    label: 'Feedback on a delivered project',
+    description: 'Your project is delivered: three short questions on how it went.',
+    tone: 'attention',
+  },
+  'survey.answered': {
+    group: 'admin',
+    label: 'Project feedback answered',
+    description: 'A requester answered the survey sent when their project was delivered.',
     tone: 'neutral',
   },
 };
@@ -527,6 +541,52 @@ export function workAssignedNotification(opts: {
     data: { mondayItemId: opts.itemId },
     dedupeKey: `work.assigned:${opts.itemId}:${opts.since}`,
   };
+}
+
+/** "How did it go?" for the requester of a delivered project; opens the survey. */
+export function surveyRequestedNotification(opts: {
+  email: string;
+  requestId: string;
+  title: string;
+  token: string;
+}): NotificationDraft {
+  return {
+    recipientEmail: opts.email.trim().toLowerCase(),
+    requestId: opts.requestId,
+    kind: 'survey.requested',
+    title: 'How did it go? Three short questions',
+    body: opts.title,
+    href: `/s/${opts.token}`,
+    actorEmail: null,
+    data: {},
+    dedupeKey: 'survey.requested',
+  };
+}
+
+/** The requester's answers, for the admins; opens the roll-up. Never for the one who answered. */
+export function surveyAnsweredNotifications(opts: {
+  adminEmails: readonly string[];
+  requestId: string;
+  title: string;
+  from: string;
+  delivered: number;
+  ease: number;
+}): NotificationDraft[] {
+  const from = opts.from.trim().toLowerCase();
+  const emails = [...new Set(opts.adminEmails.map((e) => e.trim().toLowerCase()))];
+  return emails
+    .filter((email) => email && email !== from)
+    .map((email) => ({
+      recipientEmail: email,
+      requestId: opts.requestId,
+      kind: 'survey.answered' as const,
+      title: `Feedback on ${opts.title}`,
+      body: `Delivered what was needed ${opts.delivered}/5 · Easy to work with ${opts.ease}/5`,
+      href: '/project-feedback',
+      actorEmail: from,
+      data: { delivered: opts.delivered, ease: opts.ease },
+      dedupeKey: 'survey.answered',
+    }));
 }
 
 /**

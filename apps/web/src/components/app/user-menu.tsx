@@ -10,6 +10,7 @@ import {
   MessageSquareText,
   Plus,
   Shirt,
+  Star,
   UserCheck,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -117,6 +118,11 @@ export function UserMenu({
             <DropdownMenuItem asChild className={item}>
               <Link href="/feedback">
                 <MessageSquareText /> Feedback
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className={item}>
+              <Link href="/project-feedback">
+                <Star /> Project feedback
               </Link>
             </DropdownMenuItem>
           </DropdownMenuGroup>

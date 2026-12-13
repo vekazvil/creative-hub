@@ -18,6 +18,7 @@ describe('Monday: never delete', () => {
     'query { me { name } boards(limit: 5) { id name } }',
     'mutation { create_item(board_id: 1, item_name: "LC.07") { id } }',
     'mutation { change_column_value(board_id: 1, item_id: 2, column_id: "status", value: "{}") { id } }',
+    'mutation($i:ID!, $b:String!){ create_update(item_id:$i, body:$b){ id } }',
   ])('allows %s', (q) => {
     expect(() => assertNotDestructive(q)).not.toThrow();
   });

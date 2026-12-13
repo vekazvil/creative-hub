@@ -17,20 +17,22 @@ export interface ReporterRow {
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 /**
- * Reporters: people outside Creative Hub a public link was made for. No account; they send
- * requests through their link and get its emails. Here admins see who they are and what came in.
+ * Reporters: people outside Creative Hub a public link was made for, and anyone who sent a
+ * request through a public link with their name and email. No account. Here admins see who they
+ * are and what came in.
  */
 export function Reporters({ reporters, me }: { reporters: ReporterRow[]; me: string }) {
   return (
     <section className="mt-14">
       <h2 className="text-[24px] font-semibold">Reporters</h2>
       <p className="mt-1 max-w-xl text-[15px] text-muted-foreground">
-        People outside Creative Hub who send requests through a public link made for them. They have
-        no account. Add one by creating a link on Public links.
+        People outside Creative Hub who send requests through a public link: the person a link was
+        made for, and anyone who gave their name and email when sending. They have no account.
       </p>
       {reporters.length === 0 ? (
         <p className="mt-5 rounded-3xl border border-dashed border-input p-6 text-center text-[15px] text-muted-foreground">
-          No reporters yet. Create a public link for someone and they show up here.
+          No reporters yet. They show up here when a public link is made for someone, or when
+          someone sends a request through one.
         </p>
       ) : (
         <ul className="mt-5 divide-y divide-border overflow-hidden rounded-3xl bg-card shadow-(--shadow-card)">

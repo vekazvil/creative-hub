@@ -84,6 +84,11 @@ function config() {
     mondayOn: !!(process.env.MONDAY_API_TOKEN && mondayBoardId),
     /** People columns notify real people, so they stay empty unless this is turned on. */
     mondayAssignPeople: process.env.MONDAY_ASSIGN_PEOPLE === 'true',
+    /**
+     * A complex request gets extra tasks (budget, vendor and retailer specs, legal, stakeholder
+     * approval). Off until the creative team confirms the list; simple requests never change.
+     */
+    tailoredPlan: process.env.TAILORED_PLAN === 'true',
     slackOn: !!process.env.SLACK_BOT_TOKEN,
     /** Private channels unless set to "false". */
     slackPrivate: process.env.SLACK_CHANNEL_PRIVATE !== 'false',
@@ -331,7 +336,9 @@ export function createJobRunner(db: Database) {
           briefDocHtml({
             project,
             brief,
-            subtasks: processSubitems(type, briefData, project.name),
+            subtasks: processSubitems(type, briefData, project.name, {
+              tailored: config().tailoredPlan,
+            }),
             subtasksNote: subitemsText(type, briefData),
           }),
           'utf8',
@@ -558,6 +565,7 @@ export function createJobRunner(db: Database) {
     const {
       mondayBoardId: MONDAY_BOARD_ID,
       mondayAssignPeople: MONDAY_ASSIGN_PEOPLE,
+      tailoredPlan: TAILORED_PLAN,
       appUrl: APP_URL,
     } = config();
     const plan = mondayProjectPlan({
@@ -566,6 +574,7 @@ export function createJobRunner(db: Database) {
       project,
       brand,
       briefUrl: `${APP_URL}/requests/${request.id}`,
+      tailored: TAILORED_PLAN,
       driveUrl: driveFolderId
         ? `https://drive.google.com/drive/folders/${driveFolderId}`
         : undefined,

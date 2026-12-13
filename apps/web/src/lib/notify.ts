@@ -24,6 +24,7 @@ import { getBrands } from './brands';
 import { getDb } from './db';
 import { getEmailSender } from './email';
 import { reporterOfLink } from './public-links';
+import { sendCloseSurveys } from './surveys';
 
 const { requests, briefVersions, events, teamStatuses, users } = schema;
 
@@ -162,10 +163,16 @@ export function notifyAfterSend(requestId: string, urgent: { workingDays: number
 /**
  * "Draft ready" and "approved" for the person involved and the reporter, from the team's Monday status as last
  * read. Only requests whose "sent" email went out (sent since these emails exist), so finished
- * older requests do not email anyone.
+ * older requests do not email anyone. Also sends the survey at close for delivered work.
  */
 export async function notifyFromTeamStatus(requestIds: string[]) {
   if (!requestIds.length) return;
+  // Delivered work: the requester gets the short survey (only when CLOSE_SURVEY is on).
+  try {
+    await sendCloseSurveys(requestIds);
+  } catch (error) {
+    console.error('[notify] close survey failed', error);
+  }
   const db = getDb();
   const rows = await db
     .select({
