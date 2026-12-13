@@ -409,7 +409,7 @@ export async function RequestDetail({
           ],
           elsewhere: 'For all your requests at once, use the chat on the overview.',
         }}
-        className="lg:top-[calc(var(--header-h)+1.5rem)] lg:h-[calc(100dvh-var(--header-h)-3rem)] lg:max-h-none"
+        className="lg:top-6 lg:h-[calc(100dvh-3rem)] lg:max-h-none"
       />
     </main>
   );

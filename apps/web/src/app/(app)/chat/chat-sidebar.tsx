@@ -6,21 +6,12 @@ import {
   type ProjectNode,
   type TeamPhase,
 } from '@creative-hub/core';
-import {
-  ChevronRight,
-  FolderOpen,
-  ListChecks,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ChevronRight, FolderOpen, Pencil, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { HubIcon } from '@/components/app/hub-icon';
 import type { ChatListItem } from '@/lib/chats';
 import { cn } from '@/lib/utils';
 
@@ -57,21 +48,29 @@ function when(iso: string) {
 
 const due = (date: string | null) => (date ? dueDay.format(new Date(`${date}T12:00:00Z`)) : '');
 
+/** The square in front of a project, by where the work stands on the team's board. */
 const PHASE_DOT: Record<TeamPhase, string> = {
-  production: 'bg-primary',
-  waiting_on_you: 'bg-[#ff9500]',
-  review: 'bg-[#af52de]',
-  on_hold: 'bg-muted-foreground/60',
-  delivered: 'bg-success',
-  planning: 'bg-muted-foreground/30',
-  cancelled: 'bg-muted-foreground/30',
+  production: 'bg-iris',
+  waiting_on_you: 'bg-tangerine',
+  review: 'bg-rose',
+  on_hold: 'bg-faint',
+  delivered: 'bg-mint',
+  planning: 'bg-line',
+  cancelled: 'bg-line',
 };
+
+/** The page of the Chat tab: the list of chats and, next to it, the chat. Fills the screen. */
+export const chatMainClass =
+  'mx-auto flex h-[calc(100dvh-var(--header-h))] w-full max-w-[1192px] gap-4 px-4 pt-3 pb-6 sm:px-6 lg:px-10';
+/** The white panel a conversation sits in. */
+export const chatPanelClass =
+  'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-white';
 
 /** "All projects" can be hundreds of rows: this many first, the rest on request. */
 const ALL_FIRST = 30;
 
 const sectionTitle =
-  'px-3 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/80 uppercase';
+  'px-2.5 pt-3 pb-1.5 text-[11px] font-semibold tracking-[0.06em] text-subtle uppercase';
 
 function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) {
   const { data, active } = props;
@@ -117,54 +116,48 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
   }, [measure, filtered.length, intake.length, showAll]);
 
   const nothing = !mine.length && !all.length && !intake.length;
-  const pathname = usePathname();
+  const chatCount = data.intake.length + data.nodes.reduce((n, node) => n + node.chats.length, 0);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <Link
-        href="/chat?new=1"
-        onClick={onPick}
-        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-primary px-3 text-[13.5px] font-medium text-primary-foreground shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98]"
-      >
-        <Plus className="size-4" strokeWidth={2.5} aria-hidden />
-        New request
-      </Link>
-      <Link
-        href="/chat"
-        onClick={onPick}
-        aria-current={pathname === '/chat' ? 'page' : undefined}
-        className={cn(
-          'mt-2 flex h-9 items-center gap-2 rounded-xl px-3 text-[14px] font-medium transition-colors hover:bg-muted',
-          pathname === '/chat' && 'bg-accent text-primary',
-        )}
-      >
-        <ListChecks className="size-4" aria-hidden />
-        Your tasks
-      </Link>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[22px] leading-[1.2] font-normal tracking-[-0.02em] text-ink">
+          Chats
+          <span className="ml-2 text-[13px] tracking-normal text-subtle tabular-nums">
+            {chatCount}
+          </span>
+        </h2>
+        <Link
+          href="/chat?new=1"
+          onClick={onPick}
+          className="inline-flex h-[34px] items-center rounded-full bg-ink px-3.5 text-[13px] font-medium text-white transition-all outline-none hover:bg-ink/90 focus-visible:ring-4 focus-visible:ring-ink/20 active:scale-[0.97]"
+        >
+          + New
+        </Link>
+      </div>
 
       <label className="relative mt-3 block">
         <span className="sr-only">Search projects and chats</span>
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
+        <HubIcon
+          name="search"
+          box={16}
+          className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-subtle"
         />
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search projects and chats"
-          className="h-9 w-full rounded-xl bg-black/[0.04] pr-3 pl-8 text-sm outline-none placeholder:text-muted-foreground/70 focus:bg-card focus:shadow-[0_0_0_1px_rgb(0_113_227/0.35),0_0_0_4px_rgb(0_113_227/0.08)] dark:bg-white/[0.06]"
+          placeholder="Search"
+          className="h-[41px] w-full rounded-[14px] bg-field pr-3.5 pl-10 text-sm text-foreground outline-none placeholder:text-subtle focus:ring-4 focus:ring-ink/10 [&::-webkit-search-cancel-button]:appearance-none"
         />
       </label>
-
-      <div className="mt-3 h-px bg-black/[0.06] dark:bg-white/10" />
 
       <nav
         ref={listRef}
         onScroll={measure}
         aria-label="Projects and chats"
         className={cn(
-          '-mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2',
+          '-mx-2 mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2',
           edges.top && edges.bottom
             ? '[mask-image:linear-gradient(to_bottom,transparent,black_24px,black_calc(100%-40px),transparent)]'
             : edges.bottom
@@ -175,7 +168,7 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
         )}
       >
         {nothing ? (
-          <p className="px-3 pt-4 text-sm text-muted-foreground">
+          <p className="px-2.5 pt-4 text-sm text-subtle">
             {q ? 'Nothing matches.' : 'Your projects and chats show up here.'}
           </p>
         ) : (
@@ -197,7 +190,7 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
                     <button
                       type="button"
                       onClick={() => setShowAll(true)}
-                      className="w-full rounded-xl px-3 py-2 text-left text-[13px] font-medium text-primary hover:bg-black/[0.035] dark:hover:bg-white/5"
+                      className="w-full rounded-[14px] p-2.5 text-left text-[13px] font-medium text-ink underline underline-offset-2 hover:bg-field/70"
                     >
                       Show all ({all.length})
                     </button>
@@ -235,18 +228,17 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section
-      className={cn(divider && 'mt-2 border-t border-black/[0.05] pt-1 dark:border-white/[0.06]')}
-    >
+    <section className={cn(divider && 'mt-2')}>
       <h3 className={sectionTitle}>{title}</h3>
       <ul>{children}</ul>
     </section>
   );
 }
 
-const rowBase = 'block rounded-xl px-3 py-2 transition-colors';
-const rowActive = 'bg-card shadow-[0_1px_2px_rgb(0_0_0/0.06)]';
-const rowIdle = 'hover:bg-black/[0.035] dark:hover:bg-white/5';
+const rowBase =
+  'block rounded-[14px] p-2.5 transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ink/15';
+const rowActive = 'bg-field';
+const rowIdle = 'hover:bg-field/70';
 
 /** One project: a row, or a folder of chats once it has two or more. */
 function ProjectRow({
@@ -262,34 +254,43 @@ function ProjectRow({
   const [open, setOpen] = useState(holdsActive);
   const expanded = folder && (open || forceOpen || holdsActive);
   const here = active.itemId === node.itemId && !active.chatId;
+  // With one chat, rename and delete show on the row itself: the date makes room for them.
+  const trailing = cn(
+    'shrink-0 transition-opacity',
+    !folder && node.chats.length === 1 && 'group-focus-within:opacity-0 group-hover:opacity-0',
+  );
 
   const label = (
     <>
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-2.5">
         <span
           aria-hidden
           className={cn(
-            'size-2 shrink-0 rounded-full',
+            'size-2.5 shrink-0 rounded-[3px]',
             PHASE_DOT[node.phase] ?? PHASE_DOT.planning,
           )}
         />
         <span
           title={node.name}
           className={cn(
-            'min-w-0 flex-1 truncate text-[13.5px]',
-            here || holdsActive ? 'font-medium' : 'text-foreground/90',
-            node.finished && 'text-muted-foreground',
+            'min-w-0 flex-1 truncate text-sm leading-[17px] font-medium',
+            node.finished ? 'text-subtle' : 'text-ink',
           )}
         >
           {node.name}
         </span>
         {node.finished ? (
-          <span className="shrink-0 rounded-full bg-success/10 px-1.5 text-[10.5px] font-medium text-success">
+          <span
+            className={cn(
+              trailing,
+              'rounded-full bg-pine px-1.5 py-px text-[10.5px] font-medium text-white',
+            )}
+          >
             Delivered
           </span>
         ) : (
           node.due && (
-            <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+            <span className={cn(trailing, 'text-xs text-subtle tabular-nums')}>
               {due(node.due)}
             </span>
           )
@@ -311,7 +312,7 @@ function ProjectRow({
         >
           {label}
           {only && (
-            <span className="mt-0.5 block truncate pl-4 text-xs text-muted-foreground">
+            <span className="mt-0.5 block truncate pl-5 text-xs leading-[15px] text-subtle">
               {only.title}
             </span>
           )}
@@ -325,7 +326,7 @@ function ProjectRow({
 
   return (
     <li>
-      <div className={cn('flex items-center rounded-xl', node.finished && 'opacity-80')}>
+      <div className={cn('flex items-center rounded-[14px]', node.finished && 'opacity-80')}>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
@@ -341,7 +342,7 @@ function ProjectRow({
         <Link
           href={`/chat/${node.chats[0]!.id}`}
           onClick={onPick}
-          className={cn('min-w-0 flex-1 rounded-xl py-2 pr-3 pl-1', rowIdle)}
+          className={cn('min-w-0 flex-1 rounded-[14px] py-2.5 pr-2.5 pl-1', rowIdle)}
         >
           {label}
         </Link>
@@ -353,7 +354,7 @@ function ProjectRow({
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
-            className="ml-4 overflow-hidden border-l border-black/[0.06] pl-2 dark:border-white/10"
+            className="ml-4 overflow-hidden border-l border-hairline pl-2"
           >
             {node.chats.map((c) => (
               <li key={c.id} className="group relative">
@@ -361,15 +362,15 @@ function ProjectRow({
                   href={`/chat/${c.id}`}
                   onClick={onPick}
                   aria-current={c.id === active.chatId ? 'page' : undefined}
-                  className={cn(rowBase, 'py-1.5', c.id === active.chatId ? rowActive : rowIdle)}
+                  className={cn(rowBase, 'py-2', c.id === active.chatId ? rowActive : rowIdle)}
                 >
                   <span className="flex items-baseline gap-2">
-                    <span className="min-w-0 flex-1 truncate text-[13px]" title={c.title}>
+                    <span className="min-w-0 flex-1 truncate text-[13px] text-ink" title={c.title}>
                       {c.title}
                     </span>
                     <span
                       suppressHydrationWarning
-                      className="shrink-0 text-[11px] text-muted-foreground tabular-nums transition-opacity group-hover:opacity-0"
+                      className="shrink-0 text-xs text-subtle tabular-nums transition-opacity group-hover:opacity-0"
                     >
                       {when(c.lastMessageAt)}
                     </span>
@@ -458,10 +459,9 @@ function ChatActions({
       </span>
     );
 
-  const button =
-    'rounded-md p-1 text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10';
+  const button = 'rounded-md p-1.5 text-subtle hover:bg-hairline hover:text-ink';
   return (
-    <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+    <span className="absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-lg bg-field opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
       <button
         type="button"
         aria-label={`Rename ${chat.title}`}
@@ -484,6 +484,14 @@ function ChatActions({
     </span>
   );
 }
+
+const SQUARES = ['bg-iris', 'bg-mint', 'bg-tangerine', 'bg-rose', 'bg-ink'];
+/** A new-request chat's square: one colour per kind of work, always the same one. */
+const squareOf = (c: ChatListItem) =>
+  SQUARES[
+    [...(c.workType ?? '')].reduce((n, ch) => (n * 31 + ch.codePointAt(0)!) >>> 0, 7) %
+      SQUARES.length
+  ]!;
 
 /** A chat about new work, as the list showed them before projects. */
 function IntakeRow({
@@ -508,25 +516,25 @@ function IntakeRow({
         aria-current={active ? 'page' : undefined}
         className={cn(rowBase, active ? rowActive : rowIdle)}
       >
-        <span className="flex items-baseline gap-2">
-          <span
-            className={cn(
-              'min-w-0 flex-1 truncate text-[13.5px]',
-              active ? 'font-medium' : 'text-foreground/90',
+        <span className="flex items-center gap-2.5">
+          <span aria-hidden className={cn('size-2.5 shrink-0 rounded-[3px]', squareOf(c))} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm leading-[17px] font-medium text-ink">
+              {c.title}
+            </span>
+            {subtitle && (
+              <span className="mt-0.5 block truncate text-xs leading-[15px] text-subtle">
+                {subtitle}
+              </span>
             )}
-          >
-            {c.title}
           </span>
           <span
             suppressHydrationWarning
-            className="shrink-0 text-[11px] text-muted-foreground tabular-nums transition-opacity group-hover:opacity-0"
+            className="shrink-0 text-xs text-subtle tabular-nums transition-opacity group-hover:opacity-0"
           >
             {when(c.lastMessageAt)}
           </span>
         </span>
-        {subtitle && (
-          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{subtitle}</span>
-        )}
       </Link>
       {confirming ? (
         <span className="absolute inset-y-1 right-1 flex items-center gap-0.5 rounded-lg bg-card pl-1.5 text-xs shadow-sm">
@@ -554,7 +562,7 @@ function IntakeRow({
           type="button"
           aria-label={`Delete ${c.title}`}
           onClick={() => setConfirming(true)}
-          className="absolute top-2 right-2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/5 hover:text-foreground focus-visible:opacity-100"
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1 text-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:bg-hairline hover:text-ink focus-visible:opacity-100"
         >
           <Trash2 className="size-3.5" />
         </button>
@@ -563,10 +571,10 @@ function IntakeRow({
   );
 }
 
-/** Project list on the left (wide screens). Pair it with `ChatSidebarSpacer` to keep the chat centred. */
+/** The chats as a white panel on the left (wide screens). */
 export function ChatSidebar(props: SidebarProps) {
   return (
-    <aside className="hidden w-72 shrink-0 flex-col border-r border-black/[0.06] pr-4 lg:flex dark:border-white/10">
+    <aside className="hidden w-[320px] shrink-0 flex-col rounded-[18px] bg-white p-5 lg:flex">
       <ChatList {...props} />
     </aside>
   );
@@ -580,10 +588,10 @@ export function MobileChats(props: SidebarProps) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground lg:hidden"
+        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-field px-3 text-sm font-medium text-ink transition-colors hover:bg-hairline lg:hidden"
       >
         <FolderOpen className="size-4" aria-hidden />
-        Projects
+        Chats
       </button>
       <AnimatePresence>
         {open && (
@@ -604,10 +612,9 @@ export function MobileChats(props: SidebarProps) {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 380, damping: 38 }}
-              className="absolute inset-y-0 left-0 flex w-[88%] max-w-sm flex-col bg-surface p-4 shadow-(--shadow-float)"
+              className="absolute inset-y-0 left-0 flex w-[88%] max-w-sm flex-col bg-white p-5 shadow-(--shadow-float)"
             >
-              <div className="mb-4 flex items-center justify-between">
-                <span className="text-[17px] font-semibold">Projects</span>
+              <div className="-mt-1 mb-1 flex justify-end">
                 <button
                   type="button"
                   aria-label="Close"
@@ -624,14 +631,6 @@ export function MobileChats(props: SidebarProps) {
       </AnimatePresence>
     </>
   );
-}
-
-/**
- * Empty column on the right on very wide screens, so the conversation sits near the middle.
- * Only from 2xl, where the page is wider too: below that the list takes the room.
- */
-export function ChatSidebarSpacer() {
-  return <div aria-hidden className="hidden w-[142px] shrink-0 2xl:block" />;
 }
 
 /**

@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 
+import { hubLead, hubPage, hubTitle } from '@/components/app/hub-field';
+import { cn } from '@/lib/utils';
 import { env } from '@/lib/env';
 import { listPublicLinks } from '@/lib/public-links';
 import { requireSession } from '@/lib/session';
@@ -19,21 +21,23 @@ export default async function LinksPage({
   const origin = env().BETTER_AUTH_URL.replace(/\/$/, '');
 
   return (
-    <main className="mx-auto max-w-6xl px-4 pt-10 pb-24 sm:px-6">
-      <h1 className="text-[34px] leading-tight font-semibold sm:text-[40px]">Public links</h1>
-      <p className="mt-2 max-w-2xl text-[17px] text-muted-foreground">
-        Make a link for a reporter, someone outside Creative Hub. They send requests through it
-        without an account. What comes in shows up here and in My requests, with their name.
-      </p>
+    <main className={hubPage}>
+      <div>
+        <h1 className={cn(hubTitle, 'text-[40px] sm:text-[56px]')}>Public links</h1>
+        <p className={hubLead}>
+          Make a link for a reporter, someone outside Creative Hub. They send requests through it
+          without an account. What comes in shows up here and in My requests, with their name.
+        </p>
+      </div>
 
       <CreateLink focus={fresh === '1'} />
 
       {links.length === 0 ? (
-        <p className="mt-10 rounded-3xl border border-dashed border-input p-8 text-center text-[15px] text-muted-foreground">
+        <p className="rounded-[18px] bg-white p-10 text-center text-[15px] text-subtle">
           No links yet. Create one above and share it.
         </p>
       ) : (
-        <ul className="mt-10 space-y-4">
+        <ul className="flex flex-col gap-5">
           {links.map((l) => (
             <li key={l.id}>
               <LinkCard

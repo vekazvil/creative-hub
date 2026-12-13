@@ -17,6 +17,7 @@ import {
   eq,
   exists,
   gte,
+  ilike,
   inArray,
   isNull,
   lt,
@@ -31,7 +32,7 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 
 import { getDb } from '../db';
-import { addDays, PAGE_SIZE, TABS, type RequestFilters, type TabId } from './filters';
+import { addDays, PAGE_SIZE, TABS, type RequestFilters, type TabId, type TabView } from './filters';
 import { BLOCKED_LABEL, OPEN_GROUPS, OPEN_STATUSES, type OpenGroupId } from './groups';
 
 const {
@@ -330,8 +331,8 @@ const tabOf = sql<string>`case
   )}) then 'active'
   end`;
 
-/** Conditions for the filters menu: work types, brands and the final files date. */
-function filterConditions(f: RequestFilters, today: string): SQL[] {
+/** Conditions for the filters: work types, brands, the final files date and the search words. */
+function filterConditions(f: RequestFilters, today: string, qBrands: string[] = []): SQL[] {
   const c: SQL[] = [];
   if (f.types.length) c.push(inArray(requests.workType, f.types));
   if (f.brands.length) c.push(inArray(requests.brandCode, f.brands));
@@ -348,7 +349,27 @@ function filterConditions(f: RequestFilters, today: string): SQL[] {
     c.push(gte(requests.finalFilesOn, today));
     c.push(lte(requests.finalFilesOn, addDays(today, f.due === 'week' ? 7 : 30)));
   }
+  // The words as typed, anywhere in the name (% and _ are looked for as themselves), or a brand
+  // whose name holds them.
+  if (f.q) {
+    const inTitle = ilike(requests.title, `%${f.q.replace(/[\\%_]/g, '\\$&')}%`);
+    c.push(qBrands.length ? or(inTitle, inArray(requests.brandCode, qBrands))! : inTitle);
+  }
   return c;
+}
+
+/** How many of this person's requests are in each tab of My requests (Home's overview). */
+export async function ownTabCounts(email: string): Promise<Record<TabId, number>> {
+  const rows = await getDb()
+    .select({ tab: tabOf, n: count() })
+    .from(requests)
+    .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
+    .where(and(visibleTo(email), ne(requests.status, 'cancelled')))
+    // By position: the same expression with parameters wouldn't match in GROUP BY.
+    .groupBy(sql`1`);
+  return Object.fromEntries(
+    TABS.map((t) => [t.id, rows.find((r) => r.tab === t.id)?.n ?? 0]),
+  ) as Record<TabId, number>;
 }
 
 /**
@@ -357,12 +378,22 @@ function filterConditions(f: RequestFilters, today: string): SQL[] {
  */
 export async function queryOwnRequests(
   email: string,
-  opts: { tab: TabId; filters: RequestFilters; page: number; today: string },
+  opts: {
+    tab: TabView;
+    filters: RequestFilters;
+    page: number;
+    today: string;
+    /** Brand codes whose name matches the search words. */
+    qBrands?: string[];
+  },
 ) {
   const db = getDb();
   const mine = and(visibleTo(email), ne(requests.status, 'cancelled'))!;
-  const filtered = and(mine, ...filterConditions(opts.filters, opts.today))!;
-  const inTab = and(filtered, sql`${tabOf} = ${opts.tab}`)!;
+  const filtered = and(mine, ...filterConditions(opts.filters, opts.today, opts.qBrands))!;
+  const inTab =
+    opts.tab === 'all'
+      ? and(filtered, sql`${tabOf} is not null`)!
+      : and(filtered, sql`${tabOf} = ${opts.tab}`)!;
   // Open requests: most pressing group first, then the nearest deadline, so what matters
   // stays on the first page. Drafts and archived: last touched first.
   const order =
@@ -404,7 +435,8 @@ export async function queryOwnRequests(
         .reduce((n, r) => n + r.n, 0),
     ]),
   ) as Record<OpenGroupId, number>;
-  const total = tabCounts[opts.tab];
+  const total =
+    opts.tab === 'all' ? TABS.reduce((n, t) => n + tabCounts[t.id], 0) : tabCounts[opts.tab];
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(opts.page, pages);
 
@@ -456,6 +488,48 @@ export async function queryOwnRequests(
     /** Reporters whose links brought in some of these requests. */
     reporters: reporterRows,
   };
+}
+
+/** At most this many requests on the calendar and the timeline; far more than anyone has. */
+const SCHEDULE_LIMIT = 500;
+
+/**
+ * This person's requests for the calendar and the timeline of My requests: every one under the
+ * tab and filters (not a page of them), with what is needed to place and colour it.
+ */
+export async function listOwnSchedule(
+  email: string,
+  opts: { tab: TabView; filters: RequestFilters; today: string; qBrands?: string[] },
+) {
+  const mine = and(visibleTo(email), ne(requests.status, 'cancelled'))!;
+  const filtered = and(mine, ...filterConditions(opts.filters, opts.today, opts.qBrands))!;
+  return getDb()
+    .select({
+      id: requests.id,
+      title: requests.title,
+      workType: requests.workType,
+      status: requests.status,
+      brandCode: requests.brandCode,
+      createdAt: requests.createdAt,
+      submittedAt: requests.submittedAt,
+      firstDraftOn: requests.firstDraftOn,
+      finalFilesOn: requests.finalFilesOn,
+      teamPhase: teamStatuses.phase,
+      teamStatusLabel: teamStatuses.statusLabel,
+      teamStatusColor: teamStatuses.statusColor,
+      teamDraftDue: teamStatuses.draftDue,
+      teamFinalDeadline: teamStatuses.finalDeadline,
+      teamItemName: teamStatuses.itemName,
+    })
+    .from(requests)
+    .leftJoin(teamStatuses, eq(teamStatuses.requestId, requests.id))
+    .where(
+      opts.tab === 'all'
+        ? and(filtered, sql`${tabOf} is not null`)
+        : and(filtered, sql`${tabOf} = ${opts.tab}`),
+    )
+    .orderBy(desc(requests.updatedAt), desc(requests.id))
+    .limit(SCHEDULE_LIMIT);
 }
 
 /**

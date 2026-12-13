@@ -5,9 +5,9 @@ import { ExternalLink, MessageSquarePlus, PackageCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { LogoMark } from '@/components/brand/logo';
+import { AssistantMark } from '@/components/app/assistant-mark';
 import { Formatted } from '@/components/request/status-chat';
 import { Button } from '@/components/ui/button';
 import type { ProjectHeader } from '@/lib/project-chats';
@@ -15,8 +15,9 @@ import { cn } from '@/lib/utils';
 
 import { deleteChat } from './actions';
 import {
+  chatMainClass,
+  chatPanelClass,
   ChatSidebar,
-  ChatSidebarSpacer,
   MobileChats,
   useSidebarData,
   type SidebarData,
@@ -37,13 +38,13 @@ const SUGGESTIONS = [
 ];
 
 const PHASE_BADGE: Record<TeamPhase, string> = {
-  production: 'bg-accent text-accent-foreground',
-  waiting_on_you: 'bg-[#fff1df] text-[#8a4b00] dark:bg-[#3a2a12] dark:text-[#ffb35c]',
-  review: 'bg-[#f3ecfd] text-[#6b3fc9] dark:bg-[#271b40] dark:text-[#b79bf5]',
-  on_hold: 'bg-muted text-muted-foreground',
-  delivered: 'bg-success/10 text-success',
-  planning: 'bg-muted text-muted-foreground',
-  cancelled: 'bg-muted text-muted-foreground',
+  production: 'bg-peach text-ink',
+  waiting_on_you: 'bg-tangerine text-ink',
+  review: 'bg-rose text-white',
+  on_hold: 'bg-field text-subtle',
+  delivered: 'bg-pine text-white',
+  planning: 'bg-field text-subtle',
+  cancelled: 'bg-field text-subtle',
 };
 
 const PHASE_LABEL: Record<TeamPhase, string> = {
@@ -87,34 +88,6 @@ function useSidebar(
     },
   };
   return { side, props };
-}
-
-const mainClass =
-  'mx-auto flex h-[calc(100dvh-var(--header-h)-var(--footer-h)-1px)] max-w-6xl gap-4 2xl:max-w-7xl px-4 py-4 sm:px-6 sm:py-6';
-
-/**
- * The start of the Chat tab: the project list on the left, and the person's tasks with a chat
- * about all of them (rendered on the server and passed in) in the middle.
- */
-export function ChatHome({ sidebar, children }: { sidebar: SidebarData; children: ReactNode }) {
-  const { props } = useSidebar(sidebar, {});
-  return (
-    <main className={mainClass}>
-      <ChatSidebar {...props} />
-      <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto px-1 pb-6">
-        <div className="mb-3 lg:hidden">
-          <MobileChats {...props} />
-        </div>
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease }}
-        >
-          {children}
-        </motion.div>
-      </div>
-    </main>
-  );
 }
 
 /**
@@ -208,29 +181,24 @@ export function ProjectChat({
   ].filter((l): l is { href: string; label: string } => !!l);
 
   return (
-    <main className={mainClass}>
+    <main className={chatMainClass}>
       <ChatSidebar {...props} />
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-40 left-1/2 h-80 w-[min(56rem,100%)] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
-        />
-
+      <div className={chatPanelClass}>
         {/* The project */}
-        <header className="relative border-b border-black/[0.06] px-1 pb-3 sm:px-2 dark:border-white/10">
+        <header className="border-b border-hairline px-4 pt-5 pb-4 sm:px-7">
           <div className="flex items-start gap-3">
             <MobileChats {...props} />
             <div className="min-w-0 flex-1">
               <h1
-                className="truncate text-[19px] font-semibold tracking-[-0.01em]"
+                className="truncate text-[22px] leading-[1.2] font-normal tracking-[-0.02em] text-ink"
                 title={project.name}
               >
                 {project.name}
               </h1>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-muted-foreground">
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-subtle">
                 <span
                   className={cn(
-                    'rounded-full px-2 py-0.5 text-[12px] font-medium',
+                    'rounded-full px-[11px] py-[5px] text-xs leading-[15px] font-medium',
                     PHASE_BADGE[project.phase],
                   )}
                 >
@@ -253,7 +221,7 @@ export function ProjectChat({
                       href={l.href}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-2 hover:text-ink/70"
                     >
                       {l.label}
                       <ExternalLink className="size-3" aria-hidden />
@@ -262,7 +230,7 @@ export function ProjectChat({
                   {project.links.request && (
                     <Link
                       href={project.links.request}
-                      className="font-medium text-primary hover:underline"
+                      className="font-medium text-ink underline underline-offset-2 hover:text-ink/70"
                     >
                       Request in Creative Hub
                     </Link>
@@ -270,7 +238,12 @@ export function ProjectChat({
                 </div>
               )}
             </div>
-            <Button asChild variant="secondary" size="sm" className="shrink-0">
+            <Button
+              asChild
+              variant="secondary"
+              size="sm"
+              className="shrink-0 bg-field text-ink hover:bg-hairline"
+            >
               <Link href={`/chat/p/${project.itemId}?new=1`}>
                 <MessageSquarePlus aria-hidden />
                 <span className="hidden sm:inline">New chat</span>
@@ -280,7 +253,7 @@ export function ProjectChat({
         </header>
 
         {project.finished && (
-          <p className="relative mt-3 flex items-center gap-2 rounded-xl bg-success/10 px-3 py-2 text-[13px] text-success">
+          <p className="mx-4 mt-3 flex items-center gap-2 rounded-xl bg-pine px-3 py-2 text-[13px] text-white sm:mx-7">
             <PackageCheck className="size-4 shrink-0" aria-hidden />
             This project is delivered. You can still ask about it.
           </p>
@@ -294,9 +267,11 @@ export function ProjectChat({
               transition={{ duration: 0.5, ease }}
               className="mx-auto flex h-full max-w-xl flex-col items-center justify-center px-2 py-10 text-center"
             >
-              <LogoMark className="size-10" />
-              <p className="mt-4 text-[17px] font-medium">Ask anything about this project</p>
-              <p className="mt-1 text-[14px] text-muted-foreground">
+              <AssistantMark size="lg" />
+              <p className="mt-5 text-[28px] leading-[1.15] font-light tracking-[-0.02em] text-ink">
+                Ask anything about this project
+              </p>
+              <p className="mt-2 text-[15px] text-subtle">
                 Answers come from the team’s board, the Slack channel and the request.
               </p>
               <ul className="mt-6 flex flex-wrap justify-center gap-2">
@@ -306,7 +281,7 @@ export function ProjectChat({
                       type="button"
                       disabled={thinking}
                       onClick={() => void send(s)}
-                      className="rounded-full bg-card px-3.5 py-1.5 text-[13.5px] shadow-[0_1px_2px_rgb(0_0_0/0.05)] transition-all hover:-translate-y-0.5 hover:shadow-(--shadow-card) disabled:opacity-50"
+                      className="h-8 rounded-full border border-line px-3 text-[13px] leading-none text-subtle transition-colors outline-none hover:border-ink/40 hover:text-ink focus-visible:ring-4 focus-visible:ring-ink/15 disabled:opacity-50"
                     >
                       {s}
                     </button>
@@ -315,7 +290,7 @@ export function ProjectChat({
               </ul>
             </motion.div>
           ) : (
-            <ol className="mx-auto max-w-3xl space-y-8 px-1 py-8 sm:px-2">
+            <ol className="mx-auto max-w-3xl space-y-8 px-4 py-8 sm:px-7">
               {messages.map((m, i) => (
                 <motion.li
                   key={i}
@@ -326,14 +301,14 @@ export function ProjectChat({
                 >
                   {m.role === 'assistant' ? (
                     <>
-                      <LogoMark className="mt-0.5 size-7 shrink-0" />
-                      <div className="min-w-0 flex-1 pt-0.5 text-[16px] leading-[1.7] text-foreground/90">
+                      <AssistantMark className="mt-0.5" />
+                      <div className="min-w-0 flex-1 pt-0.5 text-[16px] leading-[1.7] text-ink">
                         <span className="sr-only">Creative Hub:</span>
                         <Formatted text={m.content} />
                       </div>
                     </>
                   ) : (
-                    <div className="max-w-[80%] rounded-[22px] bg-card px-4 py-2.5 text-[16px] leading-relaxed whitespace-pre-wrap shadow-[0_1px_2px_rgb(0_0_0/0.05)]">
+                    <div className="max-w-[80%] rounded-[22px] bg-field px-4 py-2.5 text-[16px] leading-relaxed whitespace-pre-wrap text-ink">
                       <span className="sr-only">You:</span>
                       {m.content}
                     </div>
@@ -347,7 +322,7 @@ export function ProjectChat({
                   className="flex items-center gap-4"
                   aria-live="polite"
                 >
-                  <LogoMark className="size-7 shrink-0" />
+                  <AssistantMark />
                   <span className="shimmer-text text-[15px] font-medium">Checking…</span>
                 </motion.li>
               )}
@@ -355,14 +330,14 @@ export function ProjectChat({
           )}
         </div>
 
-        <div className="relative px-1 pt-2 sm:px-2">
+        <div className="relative px-4 pt-2 pb-6 sm:px-7">
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-surface to-transparent"
+            className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-white to-transparent"
           />
           <div className="mx-auto max-w-3xl">
             {error && (
-              <p role="alert" className="mb-2 px-3 text-sm text-destructive">
+              <p role="alert" className="mb-2 px-3 text-sm text-alert">
                 {error}
               </p>
             )}
@@ -375,13 +350,12 @@ export function ProjectChat({
               placeholder={`Ask about ${project.name}…`}
               label={`Ask about ${project.name}`}
             />
-            <p className="mt-3 text-center text-xs text-muted-foreground">
+            <p className="mt-3 text-xs text-subtle">
               Read only: nothing is changed on Monday, Drive or Slack. Answers can be wrong.
             </p>
           </div>
         </div>
       </div>
-      <ChatSidebarSpacer />
     </main>
   );
 }

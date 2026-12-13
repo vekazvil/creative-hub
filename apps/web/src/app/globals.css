@@ -11,12 +11,34 @@
  */
 
 @theme inline {
+  /* The design is set in Inter; the system font is the fallback while it loads. */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', var(--font-inter), 'Segoe UI', system-ui,
+    var(--font-inter), -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui,
     sans-serif;
   --font-heading:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Display', var(--font-inter), 'Segoe UI', system-ui,
+    var(--font-inter), -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui,
     sans-serif;
+
+  /* Colours of the new design (sidebar, top bar, Home). */
+  --color-canvas: #e9ebf0;
+  --color-ink: #1e2023;
+  --color-line: #cbcdd3;
+  --color-hairline: #e9ebf0;
+  --color-subtle: #5c5f65;
+  --color-faint: #94969c;
+  --color-field: #f5f6fa;
+  --color-sky: #bccdf9;
+  --color-sky-strong: #abc0fc;
+  --color-periwinkle: #a2b9f9;
+  --color-iris: #6b65ff;
+  --color-peach: #ffc990;
+  --color-tangerine: #fc880b;
+  --color-plum: #4e3b3f;
+  --color-rose: #a3757e;
+  --color-mauve: #78585f;
+  --color-pine: #255344;
+  --color-mint: #23b282;
+  --color-alert: #db253a;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -53,9 +75,11 @@
 }
 
 :root {
-  /* Header and footer heights, for pages that fill the screen (chat). */
+  /* Header and footer heights, for pages that fill the screen (chat). Inside the app the shell
+     sets its own (top bar, no footer); these are for the public pages. */
   --header-h: 57px;
   --footer-h: 52px;
+  --sidebar-w: 248px;
   --radius: 0.875rem;
 
   --background: #ffffff;

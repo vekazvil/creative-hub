@@ -1,20 +1,19 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 
 import { getBrands } from '@/lib/brands';
 import { sidebarData } from '@/lib/project-chats';
-import { WorkOverview } from '@/components/work/work-overview';
 import { requireSession } from '@/lib/session';
 
 import { Chat } from './chat';
-import { ChatHome } from './project-chat';
 
 export const metadata: Metadata = { title: 'Chat' };
 
 /**
- * The Chat tab. Without parameters it starts on the person's tasks (what was "My work") with
- * the projects on the left to open one for its own chat. A new request chat
- * starts from Home (?q=) or from New request in the list (?new=1); it is saved, and gets its
- * own address, with the first message.
+ * The Chat tab. Without parameters it opens the chat this person used last, so they pick up
+ * where they left off; with none yet, a new one. A new request chat starts from Home (?q=) or
+ * from "+ New" in the list (?new=1); it is saved, and gets its own address, with the first
+ * message.
  */
 export default async function ChatPage({
   searchParams,
@@ -23,22 +22,20 @@ export default async function ChatPage({
 }) {
   const { user } = await requireSession();
   const { q, new: fresh } = await searchParams;
-  const startIntake = typeof q === 'string' || fresh !== undefined;
-  const [brands, sidebar] = await Promise.all([
-    startIntake ? getBrands() : Promise.resolve([]),
-    sidebarData(user),
-  ]);
-  if (!startIntake)
-    return (
-      <ChatHome sidebar={sidebar}>
-        <WorkOverview user={user} />
-      </ChatHome>
-    );
+  const startNew = typeof q === 'string' || fresh !== undefined;
+  const sidebar = await sidebarData(user);
+  if (!startNew) {
+    // Project chats and new-request chats together, the one with the latest message first.
+    const latest = [...sidebar.intake, ...sidebar.nodes.flatMap((n) => n.chats)].sort((a, b) =>
+      b.lastMessageAt.localeCompare(a.lastMessageAt),
+    )[0];
+    if (latest) redirect(`/chat/${latest.id}`);
+  }
   return (
     <Chat
       key="new"
       firstName={user.name.split(' ')[0] ?? user.name}
-      brands={brands}
+      brands={await getBrands()}
       sidebar={sidebar}
       initialMessage={typeof q === 'string' ? q.trim().slice(0, 6000) || undefined : undefined}
     />

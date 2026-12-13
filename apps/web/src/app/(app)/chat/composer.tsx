@@ -1,8 +1,8 @@
 'use client';
 
-import { ArrowUp } from 'lucide-react';
 import type { RefObject } from 'react';
 
+import { HubIcon } from '@/components/app/hub-icon';
 import { appendSpoken, VoiceButton } from '@/components/request/voice-button';
 import { cn } from '@/lib/utils';
 
@@ -32,7 +32,7 @@ export function Composer({
         e.preventDefault();
         onSend();
       }}
-      className="rounded-[26px] bg-background p-2 shadow-[0_0_0_1px_rgb(0_0_0/0.07),0_2px_4px_rgb(0_0_0/0.03),0_12px_32px_-8px_rgb(0_0_0/0.12)] transition-shadow duration-300 focus-within:shadow-[0_0_0_1px_rgb(0_113_227/0.45),0_0_0_5px_rgb(0_113_227/0.10),0_12px_32px_-8px_rgb(0_0_0/0.14)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.12)]"
+      className="rounded-2xl border border-line bg-field py-[13px] pr-[13px] pl-2.5 transition-shadow duration-300 focus-within:ring-4 focus-within:ring-ink/10"
     >
       <label htmlFor="chat-input" className="sr-only">
         {label}
@@ -52,7 +52,7 @@ export function Composer({
             }
           }}
           placeholder={placeholder}
-          className="block max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-[16px] leading-6 outline-none placeholder:text-muted-foreground/60"
+          className="block max-h-[200px] min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-[16px] leading-6 text-foreground outline-none placeholder:text-subtle"
         />
         <VoiceButton onText={(spoken) => onChange(appendSpoken(value, spoken))} />
         <button
@@ -60,13 +60,11 @@ export function Composer({
           disabled={!canSend}
           aria-label="Send"
           className={cn(
-            'flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 ease-(--ease-apple)',
-            canSend
-              ? 'bg-foreground text-background hover:scale-105 active:scale-95'
-              : 'bg-secondary text-muted-foreground/60',
+            'flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-white transition-all duration-200 ease-(--ease-apple) outline-none focus-visible:ring-4 focus-visible:ring-ink/20',
+            canSend ? 'hover:scale-105 active:scale-95' : 'cursor-default opacity-40',
           )}
         >
-          <ArrowUp className="size-5" strokeWidth={2.25} />
+          <HubIcon name="arrow-up" />
         </button>
       </div>
     </form>

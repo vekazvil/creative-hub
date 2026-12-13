@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
-import { AppFooter } from '@/components/app/app-footer';
-import { AppHeader } from '@/components/app/app-header';
+import { AppSidebar } from '@/components/app/app-sidebar';
+import { AppTopbar } from '@/components/app/app-topbar';
 import { FeedbackMount } from '@/components/feedback/feedback-mount';
 import { pendingApprovalCount } from '@/lib/approvals';
 import { listNotifications, unreadCount } from '@/lib/notifications';
@@ -17,16 +17,14 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     listNotifications(user.email),
   ]);
   return (
-    <div className="flex min-h-dvh flex-col bg-surface">
-      <AppHeader
-        user={user}
-        toApprove={toApprove}
-        admin={admin}
-        notifications={{ unread, items }}
-      />
-      {/* Block wrapper so pages' `mx-auto max-w-*` keep their full width inside the flex column. */}
-      <div className="flex-1">{children}</div>
-      <AppFooter />
+    // The shell has a top bar and no footer: pages that fill the screen (chat) read these heights.
+    <div className="flex min-h-dvh bg-canvas [--footer-h:0px] [--header-h:57px] lg:[--header-h:83px]">
+      <AppSidebar user={user} admin={admin} toApprove={toApprove} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <AppTopbar user={user} admin={admin} notifications={{ unread, items }} />
+        {/* Block wrapper so pages' `mx-auto max-w-*` keep their full width inside the flex column. */}
+        <div className="flex-1">{children}</div>
+      </div>
       <FeedbackMount user={user} />
     </div>
   );

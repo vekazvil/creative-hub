@@ -1,10 +1,11 @@
 'use client';
 
-import { Check, Download, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { Check, Download, X } from 'lucide-react';
 import { useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
+import { hubButton, hubInput, hubLabel } from '@/components/app/hub-field';
+import { HubIcon } from '@/components/app/hub-icon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -18,22 +19,6 @@ interface Person {
   title: string | null;
 }
 
-/** Avatar tints; one is picked from the name, so a person keeps their color. */
-const TINTS = [
-  'bg-[#e8f1fc] text-[#0066cc] dark:bg-[#12283f] dark:text-[#6cb4ff]',
-  'bg-[#e9f7ef] text-[#1b7f43] dark:bg-[#12301f] dark:text-[#6fd898]',
-  'bg-[#fff1df] text-[#a85a00] dark:bg-[#3a2a12] dark:text-[#ffb35c]',
-  'bg-[#f3ecfd] text-[#6b3fc9] dark:bg-[#271b40] dark:text-[#b79bf5]',
-  'bg-[#fdecef] text-[#c2284a] dark:bg-[#3d1620] dark:text-[#ff8fa6]',
-  'bg-[#e6f6f7] text-[#0c7a85] dark:bg-[#10302f] dark:text-[#62d2da]',
-];
-
-function tint(name: string) {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;
-  return TINTS[hash % TINTS.length]!;
-}
-
 function initials(name: string) {
   return name
     .split(/\s+/)
@@ -45,10 +30,12 @@ function initials(name: string) {
 
 const plain = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** The list with its tools: search, add a person, import the team from Monday. */
+/** Column widths of the list, shared by the heading and the rows. */
+const COLS = { role: 'hidden w-[180px] shrink-0 md:block', actions: 'flex w-[150px] shrink-0' };
+
+/** Add a person, then the list with its tools: search and import the team from Monday. */
 export function ApproversBoard({ people }: { people: Person[] }) {
   const [query, setQuery] = useState('');
-  const [adding, setAdding] = useState(false);
 
   const shown = useMemo(() => {
     const q = plain(query.trim());
@@ -58,81 +45,67 @@ export function ApproversBoard({ people }: { people: Person[] }) {
 
   return (
     <>
-      <div className="mt-8 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-52 flex-1">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+      <AddPerson />
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <label className="relative block min-w-52 flex-1 sm:max-w-[320px]">
+          <span className="sr-only">Search people</span>
+          <HubIcon
+            name="search-lg"
+            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-subtle"
           />
-          <Input
+          <input
             type="search"
-            aria-label="Search people"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by name, role or email"
-            className="h-11 rounded-full bg-card pl-10"
+            className="h-11 w-full rounded-full bg-white pr-4 pl-11 text-sm text-foreground outline-none placeholder:text-subtle focus:ring-4 focus:ring-ink/10 [&::-webkit-search-cancel-button]:appearance-none"
           />
-        </div>
+        </label>
+        <span className="mr-auto text-[13px] text-subtle tabular-nums">
+          {shown.length === people.length
+            ? `${people.length} ${people.length === 1 ? 'person' : 'people'}`
+            : `${shown.length} of ${people.length}`}
+        </span>
         <ImportFromMonday />
-        <Button onClick={() => setAdding((a) => !a)} aria-expanded={adding}>
-          <Plus aria-hidden />
-          Add person
-        </Button>
       </div>
 
-      <AnimatePresence initial={false}>
-        {adding && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
-            className="overflow-hidden"
-          >
-            <AddPerson onClose={() => setAdding(false)} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {people.length === 0 ? (
-        <div className="mt-6 rounded-3xl bg-card px-6 py-14 text-center shadow-(--shadow-card)">
-          <p className="text-[17px] font-semibold">No one here yet</p>
-          <p className="mt-1 text-[15px] text-muted-foreground">
+        <div className="rounded-[18px] bg-white px-6 py-14 text-center">
+          <p className="text-[17px] font-medium text-ink">No one here yet</p>
+          <p className="mt-1 text-[15px] text-subtle">
             Import the team from Monday, or add the first person yourself.
           </p>
         </div>
+      ) : shown.length === 0 ? (
+        <p className="rounded-[18px] bg-white px-6 py-10 text-center text-[15px] text-subtle">
+          Nobody matches “{query.trim()}”.
+        </p>
       ) : (
-        <>
-          <div className="mt-6 flex items-baseline justify-between px-1 text-sm text-muted-foreground">
-            <span className="tabular-nums">
-              {shown.length === people.length
-                ? `${people.length} ${people.length === 1 ? 'person' : 'people'}`
-                : `${shown.length} of ${people.length}`}
-            </span>
+        <div className="rounded-[18px] bg-white px-4 py-3 sm:px-7">
+          <div
+            aria-hidden
+            className="flex items-center gap-3.5 border-b border-hairline py-3 text-[11px] font-semibold tracking-[0.06em] text-subtle uppercase"
+          >
+            <span className="w-10 shrink-0" />
+            <span className="min-w-0 flex-1">Approver</span>
+            <span className={COLS.role}>Role</span>
+            <span className={COLS.actions} />
           </div>
-          {shown.length === 0 ? (
-            <p className="mt-2 rounded-3xl bg-card px-6 py-10 text-center text-[15px] text-muted-foreground shadow-(--shadow-card)">
-              Nobody matches “{query.trim()}”.
-            </p>
-          ) : (
-            <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {shown.map((p) => (
-                <li
-                  key={p.id}
-                  className="overflow-hidden rounded-2xl bg-card shadow-(--shadow-card)"
-                >
-                  <PersonRow person={p} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+          <ul>
+            {shown.map((p) => (
+              <li key={p.id} className="border-b border-hairline last:border-b-0">
+                <PersonRow person={p} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </>
   );
 }
 
-function AddPerson({ onClose }: { onClose: () => void }) {
+function AddPerson() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [title, setTitle] = useState('');
@@ -141,7 +114,7 @@ function AddPerson({ onClose }: { onClose: () => void }) {
 
   return (
     <form
-      className="mt-4 rounded-3xl bg-card p-5 shadow-(--shadow-card) sm:p-6"
+      className="rounded-[18px] bg-white p-5 sm:p-7"
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
@@ -158,10 +131,9 @@ function AddPerson({ onClose }: { onClose: () => void }) {
         });
       }}
     >
-      <h2 className="text-[17px] font-semibold">Add a person</h2>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="mb-1.5 block text-sm font-medium" htmlFor="approver-name">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end">
+        <div className="min-w-0 flex-1">
+          <label className={hubLabel} htmlFor="approver-name">
             Name
           </label>
           <Input
@@ -170,12 +142,12 @@ function AddPerson({ onClose }: { onClose: () => void }) {
             onChange={(e) => setName(e.target.value)}
             maxLength={120}
             required
-            autoFocus
-            placeholder="Ana Ruiz"
+            placeholder="Full name"
+            className={hubInput}
           />
         </div>
-        <div>
-          <label className="mb-1.5 block text-sm font-medium" htmlFor="approver-email">
+        <div className="min-w-0 flex-1">
+          <label className={hubLabel} htmlFor="approver-email">
             Email
           </label>
           <Input
@@ -184,36 +156,32 @@ function AddPerson({ onClose }: { onClose: () => void }) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            placeholder="ana@company.com"
+            placeholder="name@company.com"
+            className={hubInput}
           />
         </div>
-        <div className="sm:col-span-2">
-          <label className="mb-1.5 block text-sm font-medium" htmlFor="approver-title">
-            Role or team <span className="font-normal text-muted-foreground">(optional)</span>
+        <div className="min-w-0 flex-1">
+          <label className={hubLabel} htmlFor="approver-title">
+            Role <span className="font-normal text-subtle">(optional)</span>
           </label>
           <Input
             id="approver-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={120}
-            placeholder="Brand manager"
+            placeholder="Role, e.g. Brand manager"
+            className={hubInput}
           />
         </div>
-      </div>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="mt-5 flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Done
-        </Button>
-        <Button type="submit" loading={pending}>
-          {!pending && <Plus aria-hidden />}
+        <Button type="submit" loading={pending} className={cn(hubButton, 'px-[26px]')}>
           Add
         </Button>
       </div>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-alert">
+          {error}
+        </p>
+      )}
     </form>
   );
 }
@@ -228,7 +196,7 @@ function PersonRow({ person }: { person: Person }) {
   if (editing) {
     return (
       <form
-        className="flex flex-col gap-3 p-4"
+        className="flex flex-col gap-3 py-3.5 md:flex-row md:items-center"
         onSubmit={(e) => {
           e.preventDefault();
           startSave(async () => {
@@ -249,78 +217,75 @@ function PersonRow({ person }: { person: Person }) {
           maxLength={120}
           required
           autoFocus
-          className="h-11"
+          className={cn(hubInput, 'h-11 md:flex-1')}
         />
         <Input
-          aria-label="Role or team"
+          aria-label="Role"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           maxLength={120}
           placeholder="Role, e.g. Brand manager"
-          className="h-11"
+          className={cn(hubInput, 'h-11 md:flex-1')}
         />
-        <div className="flex gap-2">
-          <Button type="submit" size="sm" loading={saving}>
+        <div className="flex shrink-0 gap-1.5">
+          <Button
+            type="submit"
+            size="sm"
+            loading={saving}
+            className="h-[38px] rounded-full bg-ink px-4 text-[13px] text-white hover:bg-ink/90"
+          >
             {!saving && <Check aria-hidden />}
             Save
           </Button>
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
+            aria-label="Cancel"
             onClick={() => {
               setName(person.name);
               setTitle(person.title ?? '');
               setEditing(false);
             }}
+            className="flex size-[38px] items-center justify-center rounded-full bg-field text-ink transition-colors outline-none hover:bg-hairline focus-visible:ring-4 focus-visible:ring-ink/15"
           >
-            <X aria-hidden />
-            Cancel
-          </Button>
+            <X className="size-4" aria-hidden />
+          </button>
         </div>
       </form>
     );
   }
 
   return (
-    <div
-      className={cn(
-        'group flex h-full items-center gap-3 px-4 py-3.5 transition-colors duration-200 hover:bg-muted/60',
-        removing && 'opacity-50',
-      )}
-    >
+    <div className={cn('flex items-center gap-3.5 py-3.5', removing && 'opacity-50')}>
       <div
         aria-hidden
-        className={cn(
-          'flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold',
-          tint(person.name),
-        )}
+        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-periwinkle text-sm font-semibold text-ink"
       >
         {initials(person.name)}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[16px] font-medium">{person.name}</div>
-        <div className="truncate text-sm text-muted-foreground">
-          {person.title ? `${person.title} · ${person.email}` : person.email}
+        <div className="truncate text-[15px] leading-[18px] font-medium text-ink">
+          {person.name}
+        </div>
+        <div className="mt-0.5 truncate text-[13px] leading-4 text-subtle">
+          {person.email}
+          {person.title && <span className="md:hidden"> · {person.title}</span>}
         </div>
       </div>
-      {/* Quiet until the row is pointed at or focused; always there on touch screens. */}
-      <div className="flex opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-        <Button
-          variant="ghost"
-          size="icon"
+      <div className={cn(COLS.role, 'truncate text-sm text-ink')}>{person.title || '–'}</div>
+      <div className={cn(COLS.actions, 'items-center justify-end gap-1.5')}>
+        <button
+          type="button"
           aria-label={`Edit ${person.name}`}
-          className="text-muted-foreground hover:bg-background hover:text-foreground"
           onClick={() => setEditing(true)}
+          className="inline-flex h-[38px] items-center gap-2 rounded-full border-[1.25px] border-line px-4 text-[13px] font-medium text-ink transition-colors outline-none hover:bg-field focus-visible:ring-4 focus-visible:ring-ink/15"
         >
-          <Pencil />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
+          <HubIcon name="pencil" box={14} />
+          Edit
+        </button>
+        <button
+          type="button"
           aria-label={`Remove ${person.name}`}
           disabled={removing}
-          className="text-muted-foreground hover:bg-background hover:text-destructive"
           onClick={() => {
             if (!confirm(`Remove ${person.name} from the list?`)) return;
             startRemove(async () => {
@@ -328,9 +293,10 @@ function PersonRow({ person }: { person: Person }) {
               toast.success(`${person.name} removed.`);
             });
           }}
+          className="flex size-[38px] items-center justify-center rounded-full bg-field text-ink transition-colors outline-none hover:bg-alert hover:text-white focus-visible:ring-4 focus-visible:ring-ink/15 disabled:cursor-default"
         >
-          <Trash2 />
-        </Button>
+          <HubIcon name="trash" box={15} />
+        </button>
       </div>
     </div>
   );
@@ -343,7 +309,7 @@ function ImportFromMonday() {
     <Button
       variant="outline"
       loading={pending}
-      className="bg-card"
+      className="h-11 rounded-full border-0 bg-white px-5 text-sm font-medium text-ink shadow-none hover:bg-field"
       onClick={() =>
         start(async () => {
           const res = await importFromMonday();

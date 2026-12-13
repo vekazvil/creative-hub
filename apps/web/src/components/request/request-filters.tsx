@@ -1,10 +1,11 @@
 'use client';
 
-import { SlidersHorizontal, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
+import { HubIcon } from '@/components/app/hub-icon';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -22,6 +23,7 @@ import {
   NO_FILTERS,
   type DueFilter,
   type RequestFilters,
+  type ViewParams,
 } from '@/lib/requests/filters';
 import { cn } from '@/lib/utils';
 
@@ -37,19 +39,22 @@ export function RequestFilterMenu({
   types,
   brands,
   reporters = [],
+  view,
 }: {
   tab: string;
   filters: RequestFilters;
   types: Option[];
   brands: Option[];
   reporters?: Option[];
+  /** The view being looked at (list, calendar, timeline), kept when a filter changes. */
+  view?: ViewParams;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const count = activeFilterCount(filters);
 
   const go = (next: RequestFilters) =>
-    start(() => router.replace(`/requests${filtersQuery(tab, next)}`, { scroll: false }));
+    start(() => router.replace(`/requests${filtersQuery(tab, next, 1, view)}`, { scroll: false }));
   const toggle = (key: 'types' | 'brands' | 'reporters', id: string) => {
     const set = new Set(filters[key]);
     if (set.has(id)) set.delete(id);
@@ -61,17 +66,14 @@ export function RequestFilterMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          'inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/25',
-          count
-            ? 'bg-foreground text-background'
-            : 'bg-black/[0.05] text-foreground hover:bg-black/[0.08] dark:bg-white/10',
+          'inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-medium text-ink transition-colors outline-none hover:bg-field focus-visible:ring-4 focus-visible:ring-ink/15 data-[state=open]:bg-field',
           pending && 'opacity-70',
         )}
       >
-        <SlidersHorizontal className="size-4" aria-hidden />
+        <HubIcon name="filters" box={16} />
         Filters
         {count > 0 && (
-          <span className="flex size-5 items-center justify-center rounded-full bg-background text-[11px] font-semibold text-foreground tabular-nums">
+          <span className="flex size-5 items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-white tabular-nums">
             {count}
           </span>
         )}
@@ -177,17 +179,22 @@ export function ActiveFilters({
   types,
   brands,
   reporters = [],
+  view,
 }: {
   tab: string;
   filters: RequestFilters;
   types: Option[];
   brands: Option[];
   reporters?: Option[];
+  view?: ViewParams;
 }) {
   if (activeFilterCount(filters) === 0) return null;
-  const href = (next: RequestFilters) => `/requests${filtersQuery(tab, next)}`;
+  const href = (next: RequestFilters) => `/requests${filtersQuery(tab, next, 1, view)}`;
   const name = (opts: Option[], id: string) => opts.find((o) => o.id === id)?.label ?? id;
   const chips = [
+    ...(filters.q
+      ? [{ key: 'q', text: `Search: ${filters.q}`, href: href({ ...filters, q: '' }) }]
+      : []),
     ...filters.types.map((id) => ({
       key: `t-${id}`,
       text: name(types, id),
@@ -215,14 +222,14 @@ export function ActiveFilters({
   ];
 
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {chips.map((c) => (
         <Link
           key={c.key}
           href={c.href}
           scroll={false}
           replace
-          className="group inline-flex h-8 items-center gap-1.5 rounded-full bg-card pr-2 pl-3 text-[13px] font-medium shadow-[0_1px_2px_rgb(0_0_0/0.06)] transition-colors hover:bg-muted"
+          className="group inline-flex h-8 items-center gap-1.5 rounded-full bg-white pr-2 pl-3 text-[13px] font-medium text-ink transition-colors hover:bg-field"
         >
           {c.text}
           <X
@@ -235,7 +242,7 @@ export function ActiveFilters({
         href={href(NO_FILTERS)}
         scroll={false}
         replace
-        className="px-2 text-[13px] font-medium text-primary hover:underline"
+        className="px-2 text-[13px] font-medium text-ink underline underline-offset-2 hover:text-ink/70"
       >
         Clear all
       </Link>

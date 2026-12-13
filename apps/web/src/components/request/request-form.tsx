@@ -489,12 +489,16 @@ export function RequestForm({
               </aside>
             </div>
 
-            <div className="sticky bottom-0 z-30 mx-[calc(50%-50vw)] mt-10 w-screen border-t border-border/60 bg-background/80 backdrop-blur-xl backdrop-saturate-150">
-              <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-                <p className="text-sm text-muted-foreground">
+            <div className="sticky bottom-4 z-30 mt-10">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[28px] border border-line bg-white/95 py-2.5 pr-2.5 pl-6 shadow-(--shadow-float) backdrop-blur-xl">
+                <p className="text-sm text-subtle">
                   {missing.length === 0 ? 'Ready to check.' : `${missing.length} required left`}
                 </p>
-                <Button onClick={continueToReview} loading={navigating}>
+                <Button
+                  onClick={continueToReview}
+                  loading={navigating}
+                  className="rounded-full bg-ink text-white shadow-none hover:bg-ink/90"
+                >
                   Continue to check and send
                   <ArrowRight aria-hidden />
                 </Button>

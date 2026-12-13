@@ -18,6 +18,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+import { HubIcon } from '@/components/app/hub-icon';
+
 import {
   groupByDay,
   NOTIFICATIONS_CHANGED,
@@ -33,7 +35,7 @@ const MAX_TOASTS = 3;
 const maxId = (items: readonly NotificationView[]) => items.reduce((m, i) => Math.max(m, i.id), 0);
 
 /**
- * The bell in the header: unread count, the newest notifications in a panel, a toast for news
+ * The bell in the top bar: unread count, the newest notifications in a panel, a toast for news
  * while the app is open. Starts from what the layout read on the server, then asks every minute
  * and when the tab comes back into view.
  */
@@ -141,28 +143,14 @@ export function NotificationBell({
 
   return (
     <div className="flex items-center">
-      <button
-        type="button"
-        onClick={checkNow}
-        disabled={checking}
-        aria-label={checking ? 'Checking Monday for updates' : 'Check Monday for updates'}
-        title="Check Monday for updates"
-        className="flex size-9 items-center justify-center rounded-full text-foreground/70 transition-colors outline-none hover:bg-black/[0.05] hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/25 disabled:cursor-default dark:hover:bg-white/10"
-      >
-        <RefreshCw
-          className={`size-[17px] ${checking ? 'animate-spin motion-reduce:animate-none' : ''}`}
-          strokeWidth={2}
-          aria-hidden
-        />
-      </button>
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={label}
-          className="relative flex size-9 items-center justify-center rounded-full text-foreground/70 transition-colors outline-none hover:bg-black/[0.05] hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/25 data-[state=open]:bg-black/[0.06] data-[state=open]:text-foreground dark:hover:bg-white/10 dark:data-[state=open]:bg-white/10"
+          className="relative flex size-[42px] items-center justify-center rounded-full border border-line bg-white text-ink transition-colors outline-none hover:bg-field focus-visible:ring-4 focus-visible:ring-ink/15 data-[state=open]:bg-field"
         >
-          <Bell className="size-[19px]" strokeWidth={2} aria-hidden />
+          <HubIcon name="bell" />
           {unread > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#ff3b30] px-1 text-[10.5px] font-semibold text-white tabular-nums ring-2 ring-background">
+            <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-alert px-1 text-[10.5px] font-semibold text-white tabular-nums ring-2 ring-canvas">
               {unread > 9 ? '9+' : unread}
             </span>
           )}
@@ -183,6 +171,21 @@ export function NotificationBell({
                 Mark all as read
               </button>
             )}
+            {/* Reads Monday now; kept open so the spinner and the result are seen. */}
+            <button
+              type="button"
+              onClick={checkNow}
+              disabled={checking}
+              aria-label={checking ? 'Checking Monday for updates' : 'Check Monday for updates'}
+              title="Check Monday for updates"
+              className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/25 disabled:cursor-default"
+            >
+              <RefreshCw
+                className={`size-4 ${checking ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                strokeWidth={2}
+                aria-hidden
+              />
+            </button>
             <DropdownMenuItem
               asChild
               className="size-8 justify-center rounded-full p-0 text-muted-foreground"

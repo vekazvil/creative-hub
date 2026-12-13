@@ -10,29 +10,23 @@ import {
   type IntakeState,
   type IntakeSummary,
 } from '@creative-hub/core';
-import {
-  ArrowRight,
-  ChevronRight,
-  FileCheck2,
-  FileText,
-  Megaphone,
-  RotateCcw,
-  Tent,
-} from 'lucide-react';
+import { ArrowRight, FileCheck2, RotateCcw } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
-import { LogoMark } from '@/components/brand/logo';
+import { AssistantMark } from '@/components/app/assistant-mark';
+import { HubIcon, type HubIconName } from '@/components/app/hub-icon';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import { deleteChat, openFormFromChat, sendChatMessage } from './actions';
 import {
+  chatMainClass,
+  chatPanelClass,
   ChatSidebar,
-  ChatSidebarSpacer,
   MobileChats,
   useSidebarData,
   type SidebarData,
@@ -44,23 +38,43 @@ import { QuestionCards } from './question-cards';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 
-const EXAMPLES = [
+/** Ways to start, as cards: the words go in as if typed. */
+const EXAMPLES: {
+  label: string;
+  title: string;
+  text: string;
+  icon: HubIconName;
+  card: string;
+  tile: string;
+}[] = [
   {
-    icon: FileText,
+    label: 'Sell sheet',
     title: 'Update a sell sheet',
     text: 'Update our Crispy Jalapeños foodservice sell sheet with the new 2 lb bag.',
+    icon: 'doc',
+    card: 'bg-peach text-ink',
+    tile: 'bg-tangerine text-ink',
   },
   {
-    icon: Tent,
+    label: 'Event',
     title: 'Trade show banner',
-    text: 'We need a retractable banner for Pizza Expo in Las Vegas.',
+    text: 'We need a retractable banner for Pizza Expo in Las Vegas in March.',
+    icon: 'flag',
+    card: 'bg-periwinkle text-ink',
+    tile: 'bg-iris text-white',
   },
   {
-    icon: Megaphone,
+    label: 'Social',
     title: 'Social posts',
     text: 'Fiestas Patrias posts for Instagram and Facebook.',
+    icon: 'heart',
+    card: 'bg-pine text-white',
+    tile: 'bg-mint text-white',
   },
 ];
+
+/** A dark button, as the new design has them. */
+const inkButton = 'bg-ink text-white shadow-none hover:bg-ink/90';
 
 const ease = [0.32, 0.72, 0, 1] as const;
 
@@ -131,7 +145,7 @@ export function Chat({
   useEffect(() => {
     if (!initialMessage || sentInitial.current) return;
     sentInitial.current = true;
-    window.history.replaceState(null, '', '/chat');
+    window.history.replaceState(null, '', '/chat?new=1');
     void send(initialMessage);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
@@ -227,109 +241,101 @@ export function Chat({
   );
 
   const footnote = (
-    <p className="mt-3 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-xs text-muted-foreground">
-      {demo
-        ? 'Demo mode: AI isn’t connected.'
-        : 'Creative Hub can get things wrong. You check every field before anything is sent.'}
+    <p className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 text-xs text-subtle">
+      <span>
+        {demo
+          ? 'Demo mode: AI isn’t connected.'
+          : 'Creative Hub can get things wrong. You check every answer before anything is sent.'}
+      </span>
       <Link
         href="/requests/new"
-        className="inline-flex items-center gap-0.5 font-medium text-primary underline-offset-2 hover:underline"
+        className="rounded-sm font-medium text-ink underline underline-offset-2 outline-none hover:text-ink/70 focus-visible:ring-4 focus-visible:ring-ink/15"
       >
         Prefer a form? Pick the type
-        <ChevronRight className="size-3.5" aria-hidden />
       </Link>
     </p>
   );
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-var(--header-h)-var(--footer-h)-1px)] max-w-6xl gap-4 px-4 py-4 sm:px-6 sm:py-6 2xl:max-w-7xl">
+    <main className={chatMainClass}>
       <ChatSidebar {...sidebar} />
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* Soft blue light at the top, blurred so it has no edges */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-40 left-1/2 h-80 w-[min(56rem,100%)] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
-        />
-
+      <div className={chatPanelClass}>
         {!started ? (
-          <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-1 py-10 sm:px-2">
-            <div className="absolute top-0 left-0 lg:hidden">
-              <MobileChats {...sidebar} />
-            </div>
+          <div className="flex min-h-0 flex-1 flex-col justify-between gap-10 overflow-y-auto px-5 pt-8 pb-7 sm:px-12 sm:pt-14">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, ease }}
-              className="w-full max-w-2xl"
+              className="flex flex-col gap-7"
             >
-              <div className="flex flex-col items-center text-center">
-                <div className="relative">
-                  <div
-                    aria-hidden
-                    className="absolute -inset-4 rounded-full bg-primary/15 blur-2xl"
-                  />
-                  <LogoMark className="relative size-12" />
-                </div>
-                <h1 className="mt-6 text-[32px] leading-tight font-semibold tracking-[-0.02em] sm:text-[38px]">
-                  What are you working on, {firstName}?
-                </h1>
-                <p className="mt-3 max-w-md text-[17px] leading-relaxed text-muted-foreground">
-                  Tell me in your own words. I’ll ask only what’s missing, then turn it into a brief
-                  for the creative team.
-                </p>
+              <div className="flex items-center justify-between gap-3">
+                <AssistantMark size="lg" />
+                <MobileChats {...sidebar} />
               </div>
-
-              <div className="mt-8">{composer}</div>
-
-              <ul className="mt-6 grid gap-3 sm:grid-cols-3">
-                {EXAMPLES.map(({ icon: Icon, title, text }, i) => (
+              <h1 className="text-[36px] leading-[1.02] font-light tracking-[-0.035em] text-ink sm:text-[56px]">
+                What are you working on, {firstName}?
+              </h1>
+              <p className="text-lg leading-[1.45] text-subtle">
+                Tell me in your own words. I’ll ask only what’s missing and fill in the form for
+                you.
+              </p>
+              <ul className="grid items-start gap-3 sm:grid-cols-3">
+                {EXAMPLES.map((e, i) => (
                   <motion.li
-                    key={title}
+                    key={e.title}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.5, ease, delay: 0.15 + i * 0.06 }}
                   >
                     <button
                       type="button"
-                      onClick={() => send(text)}
-                      className="group flex h-full w-full flex-col rounded-2xl bg-card p-4 text-left shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-all duration-300 ease-(--ease-apple) hover:-translate-y-0.5 hover:shadow-(--shadow-card)"
+                      onClick={() => send(e.text)}
+                      className={cn(
+                        'relative flex w-full flex-col rounded-2xl px-[18px] pt-[18px] pb-5 text-left transition-transform duration-300 ease-(--ease-apple) outline-none hover:-translate-y-0.5 focus-visible:ring-4 focus-visible:ring-ink/20',
+                        e.card,
+                      )}
                     >
-                      <Icon
-                        className="size-4 text-muted-foreground transition-colors group-hover:text-primary"
-                        aria-hidden
-                      />
-                      <span className="mt-3 text-sm font-medium">{title}</span>
-                      <span className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted-foreground">
-                        {text}
+                      <span className="text-xs leading-[15px] font-semibold tracking-[0.06em] uppercase">
+                        {e.label}
                       </span>
+                      <span
+                        className={cn(
+                          'absolute top-3 right-3 flex size-[34px] items-center justify-center rounded-[10px]',
+                          e.tile,
+                        )}
+                      >
+                        <HubIcon name={e.icon} />
+                      </span>
+                      <span className="mt-[26px] text-[17px] leading-[21px] font-medium">
+                        {e.title}
+                      </span>
+                      <span className="mt-2 text-[13px] leading-[1.4]">{e.text}</span>
                     </button>
                   </motion.li>
                 ))}
               </ul>
-              {footnote}
             </motion.div>
+            <div>
+              {composer}
+              {footnote}
+            </div>
           </div>
         ) : (
           <>
             {/* Brief status */}
-            <div className="relative flex items-center gap-3 px-1 py-2 sm:px-2">
+            <div className="flex items-center gap-3 border-b border-hairline px-4 py-3 sm:px-7">
               <MobileChats {...sidebar} />
               <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
                 <Status on={!!type} label={type ? type.name : 'Working out the type'} />
-                <span className="text-muted-foreground/40">/</span>
+                <span className="text-line">/</span>
                 <Status on={!!brandNames} label={brandNames || 'Brand not set'} />
                 {state.mode === 'update' && (
-                  <span className="hidden rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground sm:inline">
+                  <span className="hidden rounded-full bg-field px-2 py-0.5 text-xs text-subtle sm:inline">
                     Update
                   </span>
                 )}
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={reset}
-                className="text-muted-foreground lg:hidden"
-              >
+              <Button variant="ghost" size="sm" onClick={reset} className="text-subtle lg:hidden">
                 <RotateCcw aria-hidden />
                 <span className="hidden sm:inline">New chat</span>
               </Button>
@@ -337,6 +343,7 @@ export function Chat({
                 <Button
                   size="sm"
                   variant={ready ? 'default' : 'secondary'}
+                  className={ready ? inkButton : 'bg-field text-ink hover:bg-hairline'}
                   onClick={openForm}
                   loading={creating}
                 >
@@ -349,7 +356,7 @@ export function Chat({
               ref={scrollRef}
               className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
             >
-              <ol className="mx-auto max-w-3xl space-y-8 px-1 py-8 sm:px-2">
+              <ol className="mx-auto max-w-3xl space-y-8 px-4 py-8 sm:px-7">
                 {messages.map((m, i) => (
                   <motion.li
                     key={i}
@@ -360,8 +367,8 @@ export function Chat({
                   >
                     {m.role === 'assistant' ? (
                       <>
-                        <LogoMark className="mt-0.5 size-7 shrink-0" />
-                        <div className="min-w-0 flex-1 pt-0.5 text-[16px] leading-[1.7] whitespace-pre-wrap text-foreground/90">
+                        <AssistantMark className="mt-0.5" />
+                        <div className="min-w-0 flex-1 pt-0.5 text-[16px] leading-[1.7] whitespace-pre-wrap text-ink">
                           <span className="sr-only">Creative Hub:</span>
                           {m.content}
                           {/* Answers to tap, only under the question that is still open. */}
@@ -376,7 +383,7 @@ export function Chat({
                         </div>
                       </>
                     ) : (
-                      <div className="max-w-[80%] rounded-[22px] bg-card px-4 py-2.5 text-[16px] leading-relaxed whitespace-pre-wrap shadow-[0_1px_2px_rgb(0_0_0/0.05)]">
+                      <div className="max-w-[80%] rounded-[22px] bg-field px-4 py-2.5 text-[16px] leading-relaxed whitespace-pre-wrap text-ink">
                         <span className="sr-only">You:</span>
                         {m.content}
                       </div>
@@ -390,7 +397,7 @@ export function Chat({
                     className="flex items-center gap-4"
                     aria-live="polite"
                   >
-                    <LogoMark className="size-7 shrink-0" />
+                    <AssistantMark />
                     <span className="shimmer-text text-[15px] font-medium">Thinking…</span>
                   </motion.li>
                 )}
@@ -402,7 +409,7 @@ export function Chat({
                     initial={{ opacity: 0, y: 12, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.5, ease }}
-                    className="mx-auto max-w-3xl px-1 pt-2 pb-10 sm:px-2"
+                    className="mx-auto max-w-3xl px-4 pt-2 pb-10 sm:px-7"
                   >
                     <BriefCard
                       code={type.code}
@@ -420,11 +427,11 @@ export function Chat({
               </AnimatePresence>
             </div>
 
-            <div className="relative px-1 pt-2 pb-4 sm:px-2">
+            <div className="relative px-4 pt-2 pb-6 sm:px-7">
               {/* Messages fade out under the composer */}
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-surface to-transparent"
+                className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-white to-transparent"
               />
               <div className="mx-auto max-w-3xl">
                 {composer}
@@ -434,7 +441,6 @@ export function Chat({
           </>
         )}
       </div>
-      <ChatSidebarSpacer />
     </main>
   );
 }
@@ -457,14 +463,14 @@ function BriefCard({
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   return (
-    <div className="ml-11 rounded-2xl bg-card p-5 shadow-[0_0_0_1px_rgb(0_0_0/0.04),0_1px_2px_rgb(0_0_0/0.04),0_10px_24px_-12px_rgb(0_0_0/0.18)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.08)]">
+    <div className="ml-11 rounded-2xl border border-hairline bg-white p-5">
       <div className="flex items-start gap-3.5">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky text-ink">
           <FileCheck2 className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="font-semibold tracking-wide text-primary uppercase">Brief ready</span>
+          <div className="flex items-center gap-2 text-xs text-subtle">
+            <span className="font-semibold tracking-wide text-iris uppercase">Brief ready</span>
             <span aria-hidden>·</span>
             <span className="font-medium tracking-wide uppercase">{code}</span>
           </div>
@@ -482,9 +488,9 @@ function BriefCard({
           </span>
           <span className="text-muted-foreground tabular-nums">{pct}%</span>
         </div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/10">
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-hairline">
           <motion.div
-            className="h-full rounded-full bg-primary"
+            className="h-full rounded-full bg-iris"
             initial={{ width: 0 }}
             animate={{ width: `${pct}%` }}
             transition={{ duration: 0.8, ease, delay: 0.15 }}
@@ -497,7 +503,7 @@ function BriefCard({
           {plural(summary.suggestions, 'AI suggestion')} to confirm
           {summary.missing > 0 && <> · the rest you add in the form</>}
         </p>
-        <Button size="sm" onClick={onOpen} loading={opening}>
+        <Button size="sm" className={inkButton} onClick={onOpen} loading={opening}>
           Check the form
           <ArrowRight aria-hidden />
         </Button>
@@ -512,7 +518,7 @@ function Status({ on, label }: { on: boolean; label: string }) {
       <span
         className={cn(
           'size-1.5 shrink-0 rounded-full transition-colors',
-          on ? 'bg-success' : 'bg-muted-foreground/30',
+          on ? 'bg-mint' : 'bg-line',
         )}
       />
       <span className={cn('truncate', on ? 'font-medium' : 'text-muted-foreground')}>{label}</span>

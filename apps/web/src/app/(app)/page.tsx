@@ -1,45 +1,56 @@
-import { cardFlag, sortCards, todayInTexas } from '@creative-hub/core';
-import { ArrowRight, Plus } from 'lucide-react';
+import { cardDates, cardFlag, formatDate, initials, todayInTexas } from '@creative-hub/core';
 import Link from 'next/link';
 
-import { RequestCard } from '@/components/request/request-card';
+import { HubIcon } from '@/components/app/hub-icon';
+import { requestName, StatusPill } from '@/components/request/request-bits';
+import type { RequestCardRow } from '@/components/request/request-card';
 import { canApprove, listApprovalCards } from '@/lib/approvals';
 import { getBrands } from '@/lib/brands';
 import { freshSlackActivity, freshTeamStatus } from '@/lib/jobs';
-import { listOwnRequests, sentRequestIds } from '@/lib/requests/data';
-import { OPEN_STATUSES } from '@/lib/requests/groups';
+import { listOwnRequests, ownTabCounts, sentRequestIds } from '@/lib/requests/data';
 import { requireSession } from '@/lib/session';
+import { cn } from '@/lib/utils';
 
 import { DescribeBox } from './describe-box';
 
+const TZ = 'America/Chicago';
+
 function greeting(date = new Date()) {
   const h = Number(
-    new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric',
-      hourCycle: 'h23',
-      timeZone: 'America/Chicago',
-    }).format(date),
+    new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ }).format(
+      date,
+    ),
   );
   if (h < 12) return 'Good morning';
   if (h < 18) return 'Good afternoon';
   return 'Good evening';
 }
 
-/**
- * Home is one short list, so nobody is met by everything at once (the client, Dec 2026): every
- * card that needs this person, then the closest due dates until the list has this many cards.
- * The rest, and the groups, are on My requests.
- */
-const HOME_CARDS = 6;
+/** "Wednesday, December 2", in Texas. */
+const longDay = new Intl.DateTimeFormat('en-US', {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  timeZone: TZ,
+});
+const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: TZ });
+/** "Fri, Nov 13, 2026" → "Nov 13". */
+const shortDate = (iso: string) => formatDate(iso).split(', ')[1] ?? iso;
+
+/** How many of the newest requests Home lists; the rest are on My requests. */
+const RECENT = 5;
+
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+const percent = (n: number, total: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
 
 export default async function HomePage() {
   const { user } = await requireSession();
-  const first = user.name.split(' ')[0];
-  // What the team's Monday items say now, before the cards are read.
+  // What the team's Monday items say now, before the rows are read.
   const sent = await sentRequestIds(user.email);
   await Promise.all([freshTeamStatus(sent), freshSlackActivity(sent)]);
-  const [rows, brands, approvals] = await Promise.all([
+  const [rows, counts, brands, approvals] = await Promise.all([
     listOwnRequests(user.email),
+    ownTabCounts(user.email),
     getBrands(),
     // Urgent requests of others that wait for this person's approval.
     canApprove(user.email) ? listApprovalCards() : [],
@@ -47,98 +58,281 @@ export default async function HomePage() {
   const today = todayInTexas();
   const brandName = (code: string | null) => brands.find((b) => b.code === code)?.name;
 
-  // What needs this person first ("Review needed" on top), then the closest due date, then no
-  // date. Drafts are not open with the team; they are counted on their own line below.
-  const toApprove = approvals.filter((a) => !rows.some((r) => r.id === a.id));
-  const open = sortCards(
-    rows.filter((r) => OPEN_STATUSES.includes(r.status)),
-    today,
-  );
-  const flagged = open.filter((r) => cardFlag(r));
-  const needYou = flagged.length + toApprove.length;
-  const shown = open.slice(0, Math.max(flagged.length, HOME_CARDS - toApprove.length));
-  const openCount = open.length;
-  const drafts = rows.filter((r) => r.status === 'draft').length;
+  // The same three tabs as My requests: with the team, not sent yet, and closed.
+  const open = counts.active;
+  const drafts = counts.drafts;
+  const closed = counts.archived;
+  const total = open + drafts + closed;
+
+  // What waits on this person: their own requests the team flagged, and others' to approve.
+  const flagged = rows.filter((r) => cardFlag(r)).length;
+  const toApprove = approvals.filter((a) => !rows.some((r) => r.id === a.id)).length;
+  const needYou = flagged + toApprove;
+
+  const recent = [...rows].sort((a, b) => +b.updatedAt - +a.updatedAt).slice(0, RECENT);
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-10 sm:px-6 sm:pt-7">
-      <h1 className="text-[30px] leading-tight font-semibold sm:text-[34px]">
-        {greeting()}, {first}.
-      </h1>
-      <p className="mt-1 text-[17px] text-muted-foreground">
-        {needYou > 0
-          ? `${needYou} ${needYou === 1 ? 'request needs' : 'requests need'} you.${openCount > flagged.length ? ' The rest is with the creative team.' : ''}`
-          : openCount > 0
-            ? 'Here’s what’s open with the creative team. Nothing needs you right now.'
-            : 'Nothing is open with the creative team right now.'}
-      </p>
-
-      {/* Open requests come before the ways to start a new one. */}
-      {(toApprove.length > 0 || shown.length > 0) && (
-        <section aria-label="Your requests" className="mt-6">
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {toApprove.map((r) => (
-              <li key={r.id}>
-                <RequestCard
-                  request={r}
-                  brandName={brandName(r.brandCode)}
-                  today={today}
-                  approval={{ from: r.from }}
-                />
-              </li>
-            ))}
-            {shown.map((r) => (
-              <li key={r.id}>
-                <RequestCard request={r} brandName={brandName(r.brandCode)} today={today} />
-              </li>
-            ))}
-          </ul>
-          {openCount > 0 && (
+    <main className="mx-auto w-full max-w-[1192px] px-4 pb-12 sm:px-6 lg:px-10">
+      <section
+        aria-label="Overview"
+        className="grid gap-9 rounded-[18px] border border-hairline bg-white p-7 lg:grid-cols-2"
+      >
+        <div className="flex min-h-[260px] flex-col">
+          <p className="text-[13px] leading-4 text-subtle">{longDay.format(new Date())}</p>
+          <h1 className="mt-8 text-[34px] leading-[1.12] font-light tracking-[-0.03em] text-faint sm:text-[46px]">
+            <span className="flex items-center gap-2.5">
+              {greeting()}
+              <span
+                aria-hidden
+                className="inline-flex size-[42px] shrink-0 items-center justify-center rounded-full bg-sky text-base font-semibold tracking-normal text-ink"
+              >
+                {initials(user.name)}
+              </span>
+            </span>
+            <span className="mt-0.5 block">
+              {open > 0 ? (
+                <>
+                  you have{' '}
+                  <span className="font-normal text-ink">
+                    {open} {open === 1 ? 'request' : 'requests'}
+                  </span>{' '}
+                  with the creative team.
+                </>
+              ) : (
+                <>
+                  <span className="font-normal text-ink">nothing is open</span> with the creative
+                  team.
+                </>
+              )}
+            </span>
+          </h1>
+          <div className="mt-auto flex flex-wrap items-center gap-3 pt-6">
             <Link
               href="/requests"
-              className="mt-4 inline-flex items-center gap-1 text-[15px] font-medium text-primary hover:underline"
+              className="rounded-sm text-sm font-medium text-foreground underline underline-offset-2 outline-none hover:text-ink/70 focus-visible:ring-4 focus-visible:ring-ink/15"
             >
-              {shown.length < openCount ? `See all ${openCount} requests` : 'Open My requests'}
-              <ArrowRight className="size-4" aria-hidden />
+              See all requests
             </Link>
-          )}
-        </section>
-      )}
+            {needYou > 0 && (
+              <Link
+                href={flagged > 0 ? '/requests' : '/approvals'}
+                className="inline-flex h-[25px] items-center gap-1.5 rounded-full bg-peach px-[11px] text-xs font-medium text-ink outline-none hover:bg-peach/80 focus-visible:ring-4 focus-visible:ring-ink/15"
+              >
+                <span aria-hidden className="size-1.5 rounded-full bg-current" />
+                {needYou} {needYou === 1 ? 'needs' : 'need'} you
+              </Link>
+            )}
+          </div>
+        </div>
 
-      {drafts > 0 && (
-        <Link
-          href="/requests?tab=drafts"
-          className="mt-5 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-primary"
-        >
-          You have {drafts} {drafts === 1 ? 'draft' : 'drafts'} not sent yet
-          <ArrowRight className="size-3.5" aria-hidden />
-        </Link>
-      )}
+        <StatusMap open={open} drafts={drafts} closed={closed} total={total} />
+      </section>
 
-      <h2 className="mt-9 text-[22px] font-semibold">Start something new</h2>
-      <div className="mt-3 grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="mt-7 grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
         <Link
           href="/requests/new"
-          className="group flex flex-col rounded-3xl bg-card p-5 shadow-(--shadow-card) transition-all duration-300 ease-(--ease-apple) hover:-translate-y-0.5 hover:shadow-(--shadow-float) focus-visible:ring-4 focus-visible:ring-ring/25 focus-visible:outline-none"
+          className="group flex min-h-[340px] flex-col rounded-[18px] bg-peach p-[26px] outline-none focus-visible:ring-4 focus-visible:ring-ink/20"
         >
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Plus className="size-5" aria-hidden />
-          </div>
-          <h3 className="mt-3 text-[19px] font-semibold">New request</h3>
-          <p className="mt-1 flex-1 text-[15px] leading-normal text-muted-foreground">
-            You know what you need. Pick the type and fill in the form.
-          </p>
-          <span className="mt-3 inline-flex items-center gap-1.5 text-[15px] font-medium text-primary">
-            Start a request
-            <ArrowRight
-              className="size-4 transition-transform group-hover:translate-x-0.5"
-              aria-hidden
-            />
+          <span className="flex items-start justify-between">
+            <span className="text-[13px] leading-4 font-medium text-foreground">
+              Start a request
+            </span>
+            <span className="flex size-10 items-center justify-center rounded-[10px] bg-tangerine text-ink transition-transform duration-300 ease-(--ease-apple) group-hover:rotate-90">
+              <HubIcon name="plus" box={20} />
+            </span>
+          </span>
+          <span className="mt-auto block pt-8">
+            <span className="block text-[40px] leading-none font-light tracking-[-0.035em] text-foreground">
+              New request
+            </span>
+            <span className="mt-4 block text-sm leading-[1.45] text-ink">
+              Pick what you need, or describe it and we’ll suggest the form.
+            </span>
+            <span className="mt-4 inline-flex h-[41px] items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-white transition-colors group-hover:bg-ink/90">
+              Start a request
+              <HubIcon
+                name="arrow"
+                box={15}
+                className="transition-transform group-hover:translate-x-0.5"
+              />
+            </span>
           </span>
         </Link>
 
         <DescribeBox />
       </div>
+
+      <hr className="mt-[58px] border-line" />
+
+      <section
+        aria-labelledby="recent-title"
+        className="mt-[58px] rounded-[18px] border border-hairline bg-white px-7 pt-2 pb-3"
+      >
+        <div className="flex h-[54px] items-center justify-between gap-4">
+          <h2 id="recent-title" className="text-lg font-medium text-foreground">
+            Recent requests
+            {recent.length > 0 && (
+              <span className="ml-2 text-[13px] font-normal text-subtle">({recent.length})</span>
+            )}
+          </h2>
+          <Link
+            href="/requests"
+            className="rounded-sm text-sm font-medium text-foreground underline underline-offset-2 outline-none hover:text-ink/70 focus-visible:ring-4 focus-visible:ring-ink/15"
+          >
+            See all
+          </Link>
+        </div>
+        {recent.length === 0 ? (
+          <p className="border-t border-hairline py-8 text-sm text-subtle">
+            No requests yet. Start one above, and it will show up here.
+          </p>
+        ) : (
+          <ul>
+            {recent.map((r) => (
+              <li key={r.id}>
+                <RecentRow request={r} brandName={brandName(r.brandCode)} today={today} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </main>
+  );
+}
+
+/**
+ * The requests by where they stand, as blocks sized by their share: with the creative team, not
+ * sent yet, and closed. Each block opens that tab of My requests. The sizes stay within limits
+ * so a small share still has room for its label.
+ */
+function StatusMap({
+  open,
+  drafts,
+  closed,
+  total,
+}: {
+  open: number;
+  drafts: number;
+  closed: number;
+  total: number;
+}) {
+  const left = total > 0 ? clamp(percent(open, total), 46, 62) : 56;
+  const rest = drafts + closed;
+  const top = rest > 0 ? clamp(percent(drafts, rest), 42, 66) : 60;
+  const block =
+    'relative block min-h-0 overflow-hidden outline-none transition-[filter] duration-200 hover:brightness-[0.97] focus-visible:brightness-[0.94]';
+  return (
+    <div className="flex h-[260px] gap-1 overflow-hidden rounded-xl">
+      <Link
+        href="/requests?tab=active"
+        className={cn(block, 'bg-sky-strong')}
+        style={{ width: `${left}%` }}
+      >
+        <span className="absolute top-3 left-3.5 text-[13px] leading-4 font-semibold text-foreground">
+          In progress
+        </span>
+        <span className="absolute bottom-3 left-3.5 text-[13px] leading-4 text-ink">
+          {open}
+          <br />
+          {open === 1 ? 'request' : 'requests'}
+        </span>
+        <span className="absolute right-2.5 bottom-[7px] text-[64px] leading-none font-medium tracking-[-0.04em] text-iris tabular-nums xl:text-[87px]">
+          {percent(open, total)}%
+        </span>
+      </Link>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <Link
+          href="/requests?tab=drafts"
+          className={cn(block, 'bg-plum')}
+          style={{ height: `${top}%` }}
+        >
+          <span className="absolute top-2.5 left-2.5 text-[13px] leading-4 font-semibold text-white">
+            Drafts
+          </span>
+          <span className="absolute bottom-2.5 left-2.5 text-[13px] leading-4 text-white">
+            {drafts} not
+            <br />
+            sent yet
+          </span>
+          <span className="absolute right-2.5 bottom-3 text-[44px] leading-none font-medium tracking-[-0.035em] text-rose tabular-nums">
+            {percent(drafts, total)}%
+          </span>
+        </Link>
+        <Link href="/requests?tab=archived" className={cn(block, 'flex-1 bg-pine')}>
+          <span className="absolute top-2.5 left-2.5 text-[13px] leading-4 font-semibold text-white">
+            Closed
+          </span>
+          <span className="absolute bottom-3 left-2.5 text-[13px] leading-4 text-white">
+            {closed} {closed === 1 ? 'project' : 'projects'}
+          </span>
+          <span className="absolute right-2.5 bottom-2.5 text-[32px] leading-none font-medium tracking-[-0.035em] text-mint tabular-nums">
+            {percent(closed, total)}%
+          </span>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** One request as a line: its type, name, brand, final files date and status. Opens the request. */
+function RecentRow({
+  request: r,
+  brandName,
+  today,
+}: {
+  request: RequestCardRow;
+  brandName?: string;
+  /** Today in Texas (YYYY-MM-DD), to mark an overdue date. */
+  today: string;
+}) {
+  const { name: title, typeName, code } = requestName(r);
+  const sent = r.status !== 'draft' && r.submittedAt;
+  const when = sent ? `sent ${day.format(r.submittedAt!)}` : `edited ${day.format(r.updatedAt)}`;
+  const finalFiles = cardDates(r, today).finalFiles;
+  return (
+    <Link
+      href={`/requests/${r.id}`}
+      className="group grid min-h-[66px] grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-4 border-t border-hairline py-3 outline-none focus-visible:bg-field sm:grid-cols-[90px_minmax(0,1fr)_auto_16px] md:grid-cols-[90px_minmax(0,1fr)_150px_110px_170px_16px]"
+    >
+      <span className="hidden truncate text-[11px] font-semibold tracking-[0.06em] text-subtle uppercase sm:block">
+        {code}
+      </span>
+      <span className="min-w-0">
+        <span
+          className={cn(
+            'block truncate text-[15px] leading-[18px] font-medium text-foreground group-hover:underline',
+            !r.title && 'text-subtle',
+          )}
+        >
+          {title}
+        </span>
+        <span className="mt-[3px] block truncate text-[13px] leading-4 text-subtle">
+          {typeName} · {when}
+        </span>
+      </span>
+      <span className="hidden min-w-0 md:block">
+        <span className="block text-[11px] leading-[13px] text-subtle">Brand</span>
+        <span className="mt-[3px] block truncate text-sm leading-[17px] text-foreground">
+          {brandName ?? 'Not set'}
+        </span>
+      </span>
+      <span className="hidden min-w-0 md:block">
+        <span className="block text-[11px] leading-[13px] text-subtle">Final files</span>
+        <span
+          className={cn(
+            'mt-[3px] block truncate text-sm leading-[17px] text-foreground tabular-nums',
+            !finalFiles && 'text-subtle',
+            finalFiles?.late && 'text-alert',
+          )}
+        >
+          {finalFiles ? shortDate(finalFiles.date) : 'Not set'}
+          {finalFiles?.late && <span className="sr-only"> (overdue)</span>}
+        </span>
+      </span>
+      <span className="flex min-w-0">
+        <StatusPill request={r} />
+      </span>
+      <HubIcon name="chev" box={16} className="text-subtle" />
+    </Link>
   );
 }
