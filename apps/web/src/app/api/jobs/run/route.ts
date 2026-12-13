@@ -9,7 +9,7 @@ import { workBoardId, workOn } from '@/lib/my-work';
 export const maxDuration = 90;
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET;
+  const secret = process.env.CRON_SECRET?.trim();
   if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`)
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const start = Date.now();

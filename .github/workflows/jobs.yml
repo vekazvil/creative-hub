@@ -22,6 +22,10 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           VERCEL_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
+          # Secrets pasted with a space or newline break the URL or the header: strip them.
+          JOBS_URL="$(printf '%s' "$JOBS_URL" | tr -d '[:space:]')"
+          CRON_SECRET="$(printf '%s' "$CRON_SECRET" | tr -d '[:space:]')"
+          VERCEL_BYPASS="$(printf '%s' "$VERCEL_BYPASS" | tr -d '[:space:]')"
           curl --fail-with-body --silent --show-error --max-time 90 \
             -H "Authorization: Bearer $CRON_SECRET" \
             -H "x-vercel-protection-bypass: $VERCEL_BYPASS" \
@@ -36,6 +40,8 @@ jobs:
           JOBS_URL: ${{ secrets.PROD_JOBS_URL }}
           CRON_SECRET: ${{ secrets.PROD_CRON_SECRET }}
         run: |
+          JOBS_URL="$(printf '%s' "$JOBS_URL" | tr -d '[:space:]')"
+          CRON_SECRET="$(printf '%s' "$CRON_SECRET" | tr -d '[:space:]')"
           if [ -z "$JOBS_URL" ] || [ -z "$CRON_SECRET" ]; then
             echo "PROD_JOBS_URL or PROD_CRON_SECRET not set: skipping production"
             exit 0
