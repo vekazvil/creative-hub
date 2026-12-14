@@ -8,7 +8,9 @@ import {
   customWorkType,
   F,
   getWorkType,
+  missingFor,
   missingRequired,
+  startInfoAtSend,
   noticeCheck,
   uncheckedAnswers,
   blockingPmQuestions,
@@ -27,13 +29,14 @@ import { eq, sql } from 'drizzle-orm';
 import { getDb } from '../db';
 import { processJobsAfterResponse } from '../jobs';
 import { notifyAfterSend } from '../notify';
+import { afterRequestSent } from '../outbound-emails';
 import { emptyFormData } from './data';
 import { prefillFromNotes } from './prefill';
 
 const { requests, briefVersions, events, outbox } = schema;
 
 /** Form version the answers are stored against. Bumped when work types change (gate 2). */
-const FORM_VERSION = 1;
+export const FORM_VERSION = 1;
 
 /**
  * A new draft of one of our work types, or of a generated form (`form` given).
@@ -144,7 +147,12 @@ export async function submitDraft(
   },
   actorEmail: string,
   /** For a public link: the person who gave their email becomes requester and sender. */
-  opts: { requesterEmail?: string; skipApproval?: boolean } = {},
+  opts: {
+    requesterEmail?: string;
+    skipApproval?: boolean;
+    /** Submit now, start later: details needed only to start may follow after sending. */
+    startLater?: boolean;
+  } = {},
 ) {
   const { request, type, mode } = r;
   // Every project gets a Slack channel. Requests sent while it was a choice keep `false`.
@@ -155,9 +163,14 @@ export async function submitDraft(
     mode,
     todayInTexas(),
   );
-  const missing = missingRequired(buildSections(type, mode, data), data);
+  const sections = buildSections(type, mode, data);
+  const missing = opts.startLater
+    ? missingFor(sections, data, 'send')
+    : missingRequired(sections, data);
   const unchecked = uncheckedAnswers(data);
-  const pmOpen = blockingPmQuestions(data);
+  // With "start later" the project manager's questions become items the team waits on.
+  const pmOpen = opts.startLater ? [] : blockingPmQuestions(data);
+  const startInfo = opts.startLater ? startInfoAtSend(type, mode, data, todayInTexas()) : null;
   if (missing.length > 0 || unchecked.length > 0 || pmOpen.length > 0) {
     return {
       ok: false as const,
@@ -190,6 +203,7 @@ export async function submitDraft(
         currentBriefVersion: 1,
         submittedAt: new Date(),
         draft: data as unknown as Record<string, unknown>,
+        ...(startInfo && { startInfo: startInfo as unknown as Record<string, unknown> }),
         ...(opts.requesterEmail && {
           requesterEmail: opts.requesterEmail,
           submittedByEmail: opts.requesterEmail,
@@ -208,8 +222,11 @@ export async function submitDraft(
             workingDays: notice.workingDays,
             deadline: notice.deadline,
             ...(skipped && { approvalSkipped: 'admin' }),
+            ...(startInfo && { waitingOn: startInfo.items.map((i) => i.label) }),
           }
-        : {},
+        : startInfo
+          ? { waitingOn: startInfo.items.map((i) => i.label) }
+          : {},
     });
     // In-app notifications, with the change they tell: the person involved and the link's
     // owner hear it was sent; for an urgent one the approvers hear it waits for them.
@@ -230,5 +247,6 @@ export async function submitDraft(
   });
   if (!urgent) processJobsAfterResponse();
   notifyAfterSend(request.id, urgent && notice ? { workingDays: notice.workingDays } : null);
-  return { ok: true as const };
+  afterRequestSent(request.id, actorEmail);
+  return { ok: true as const, waiting: startInfo?.items.length ?? 0 };
 }

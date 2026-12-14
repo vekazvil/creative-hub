@@ -50,6 +50,12 @@ export const requests = pgTable(
       .notNull()
       .default(sql`'{}'::jsonb`),
     submittedAt: timestamp({ withTimezone: true }),
+    /**
+     * Sent with details still missing: what the team needs before it can start, what has
+     * arrived, and the dates suggested once all of it is in (`StartInfo` in core). Null for a
+     * request sent complete.
+     */
+    startInfo: jsonb().$type<Record<string, unknown>>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -10,6 +10,7 @@ import {
   updateApprover,
 } from '@/lib/approvers';
 import { listAccounts, requireAdmin, setRole } from '@/lib/roles';
+import { saveWorkflowPeople } from '@/lib/outbound-emails';
 
 const fields = z.object({
   name: z.string().trim().min(1, 'Add a name.').max(120),
@@ -70,6 +71,31 @@ export async function changeRole(userId: string, role: 'admin' | 'employee') {
   if (next === 'employee' && accounts.filter((a) => a.role === 'admin').length <= 1)
     return { ok: false as const, error: 'Name another admin first: someone has to stay one.' };
   await setRole(id, next);
+  revalidatePath('/people');
+  return { ok: true as const };
+}
+
+/** Finance, legal, the packaging contact and the fallback email approvers. Admins only. */
+export async function saveWorkflowPeopleAction(input: unknown) {
+  const { user } = await requireAdmin();
+  const shape = z.object({
+    finance: z.object({ name: z.string().max(120), email: z.string().max(320) }),
+    legal: z.object({ name: z.string().max(120), email: z.string().max(320) }),
+    packaging: z.object({ name: z.string().max(120), email: z.string().max(320) }),
+    emailApprovers: z.array(z.string().max(320)).max(10),
+  });
+  const parsed = shape.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: 'Check the names and emails.' };
+  const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+  // An email that is typed must be one; an empty row means nobody has that role.
+  for (const role of ['finance', 'legal', 'packaging'] as const) {
+    const email = parsed.data[role].email.trim();
+    if (email && !isEmail(email))
+      return { ok: false as const, error: `“${email}” is not an email address.` };
+  }
+  const bad = parsed.data.emailApprovers.find((e) => !isEmail(e));
+  if (bad) return { ok: false as const, error: `“${bad}” is not an email address.` };
+  await saveWorkflowPeople(parsed.data, user.email);
   revalidatePath('/people');
   return { ok: true as const };
 }

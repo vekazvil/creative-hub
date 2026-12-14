@@ -5,13 +5,20 @@ import {
   F,
   formatDate,
   involvedPerson,
+  openItems,
+  readWorkflowPeople,
   resolveWorkType,
   pickFor,
   SLACK_CLOSINGS,
   slackChannelName,
   slackKickoffMessage,
   type SlackKickoff,
+  type StartInfo,
   subitemsText,
+  waitingOnInfo,
+  WORKFLOW_PEOPLE_KEY,
+  workflowNames,
+  workflowRoles,
   type RequestFormData,
   type RequestMode,
 } from '@creative-hub/core';
@@ -27,6 +34,7 @@ import {
   uploadSlackFile,
   createMondayItem,
   createMondaySubitem,
+  createMondayUpdate,
   ensureDriveFolder,
   findDriveChild,
   findMondayItemByName,
@@ -40,6 +48,7 @@ import {
 
 import { briefDocHtml, GOOGLE_DOC_MIME } from './brief-doc';
 import { mondayProjectPlan, processSubitems } from './monday-project';
+import { missingInfoHtml, missingInfoSlack } from './missing-info';
 import { notifyRequestEvent } from './notifications';
 
 const {
@@ -54,6 +63,7 @@ const {
   events,
   operations,
   users,
+  settings,
 } = schema;
 
 /** Errors that mean the bot may not upload files (scope not granted yet), not a broken step. */
@@ -251,6 +261,20 @@ export function createJobRunner(db: Database) {
     return result;
   }
 
+  /** Finance, legal and the packaging contact, as the admins keep them on the Approvers page. */
+  async function workflowPeople() {
+    const [row] = await db
+      .select({ value: settings.value })
+      .from(settings)
+      .where(eq(settings.key, WORKFLOW_PEOPLE_KEY))
+      .limit(1);
+    return readWorkflowPeople(row?.value);
+  }
+
+  /** What the request was sent without, when the team is still waiting on it. */
+  const startInfoOf = (request: typeof requests.$inferSelect) =>
+    (request.startInfo ?? null) as StartInfo | null;
+
   /** The brief as sections (for the PDF, the Google Doc and Slack), with its type and brand. */
   async function briefOf(request: typeof requests.$inferSelect, briefData: RequestFormData) {
     const type = resolveWorkType(request.workType, briefData);
@@ -338,6 +362,7 @@ export function createJobRunner(db: Database) {
             brief,
             subtasks: processSubitems(type, briefData, project.name, {
               tailored: config().tailoredPlan,
+              people: workflowNames(await workflowPeople()),
             }),
             subtasksNote: subitemsText(type, briefData),
           }),
@@ -398,11 +423,15 @@ export function createJobRunner(db: Database) {
     await runStep(request.id, 'slack.invite', async () => {
       // The default people, and whoever asked: they are sent to this channel from their card
       // ("Florence wrote on Slack"), so they must be able to open it.
+      // With the tailored plan, finance and legal join the channels of the projects that
+      // need them.
+      const brought = c.tailoredPlan && type ? await workflowPeople() : null;
       const emails = [
         ...c.slackMembers,
         request.requesterEmail,
         data.contact?.email,
         involvedPerson(data.values[F.contact])?.email,
+        ...(brought && type ? workflowRoles(type, data).map((role) => brought[role]?.email) : []),
       ]
         .filter((e): e is string => !!e && e.includes('@'))
         .map((e) => e.trim().toLowerCase());
@@ -495,6 +524,12 @@ export function createJobRunner(db: Database) {
       }
       throw error;
     });
+    // Sent with details missing: the channel hears what the team is waiting on.
+    const info = startInfoOf(request);
+    if (waitingOnInfo(info))
+      await runStep(request.id, 'slack.missing_info', async () => ({
+        externalId: await postSlackMessage(channelId, missingInfoSlack(openItems(info))),
+      }));
     return channelId;
   }
 
@@ -575,6 +610,8 @@ export function createJobRunner(db: Database) {
       brand,
       briefUrl: `${APP_URL}/requests/${request.id}`,
       tailored: TAILORED_PLAN,
+      people: TAILORED_PLAN ? workflowNames(await workflowPeople()) : undefined,
+      missingInfo: waitingOnInfo(startInfoOf(request)),
       driveUrl: driveFolderId
         ? `https://drive.google.com/drive/folders/${driveFolderId}`
         : undefined,
@@ -673,6 +710,13 @@ export function createJobRunner(db: Database) {
           mondayItemId = await runStep(request.id, 'monday.item', () =>
             createMondayProject(request, data, project, driveFolderId),
           );
+          // Sent with details missing: the item says what the team is waiting on.
+          const info = startInfoOf(request);
+          const itemId = mondayItemId;
+          if (waitingOnInfo(info))
+            await runStep(request.id, 'monday.missing_info', async () => ({
+              externalId: await createMondayUpdate(itemId, missingInfoHtml(openItems(info))),
+            }));
         } catch (error) {
           failures.push(`Monday: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -777,3 +821,5 @@ export {
 export { activeTeamRequestIds, FOLLOW_CLOSED_MS } from './team-status-sync';
 export { syncWorkAssignments } from './work-assignment-sync';
 export { syncBoard } from './work-assignment-sync';
+export { mondayDatesDecided, mondayInfoArrived } from './start-info-sync';
+export { COL as MONDAY_COL, STATUS_MISSING_INFO } from './monday-project';

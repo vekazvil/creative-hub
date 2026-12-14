@@ -225,6 +225,13 @@
       "when": 1797162484587,
       "tag": "0031_project_surveys",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797285422965,
+      "tag": "0032_start_info_outbound_emails",
+      "breakpoints": true
     }
   ]
 }

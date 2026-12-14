@@ -5,6 +5,9 @@ import {
   formatTracked,
   PM_SKILLS,
   todayInTexas,
+  waitingOnInfo,
+  type FieldValue,
+  type UploadedFileRef,
 } from '@creative-hub/core';
 import { integrationsOn } from '@creative-hub/jobs';
 import {
@@ -19,6 +22,7 @@ import {
 import Link from 'next/link';
 
 import { RequestPlaces } from '@/components/request/request-places';
+import { StartInfoPanel } from '@/components/request/start-info-panel';
 import { StatusBadge } from '@/components/request/status-badge';
 import { StatusChat, type AskResult } from '@/components/request/status-chat';
 import { Button } from '@/components/ui/button';
@@ -35,6 +39,8 @@ import {
   listRequestMessages,
   type FileBase,
 } from '@/lib/requests/status';
+import { getSkuProducts } from '@/lib/skus';
+import { canDecideDates, openStartFields, ownsRequest, startInfoOf } from '@/lib/start-info';
 import { cn } from '@/lib/utils';
 
 /**
@@ -53,6 +59,7 @@ export async function RequestDetail({
   startHref,
   fileBase = APP_FILES,
   projectChatHref,
+  startInfo: startActions,
 }: ReturnType<typeof withType> & {
   viewerEmail: string;
   /** Server action answering a question in this request's chat. */
@@ -64,6 +71,18 @@ export async function RequestDetail({
   fileBase?: FileBase;
   /** The project's chat in the Chat tab, for a signed-in person who may see it. */
   projectChatHref?: string;
+  /**
+   * For a signed-in person: how missing details are added and the suggested dates decided.
+   * Without it the checklist is shown read-only (the status page for guests).
+   */
+  startInfo?: {
+    viewerName: string;
+    fill: (input: {
+      answers: Record<string, FieldValue>;
+      uploads: UploadedFileRef[];
+    }) => Promise<{ ok: true } | { ok: false; error: string }>;
+    decide: (accept: boolean) => Promise<{ ok: true } | { ok: false; error: string }>;
+  };
 }) {
   const id = request.id;
   const waiting = request.status === 'pending_approval';
@@ -94,6 +113,24 @@ export async function RequestDetail({
       email: m[2]!,
     }));
   const pmAnswers = data.pm?.answered ?? [];
+  // Sent with details still missing: the checklist, and who may fill it in or decide on dates.
+  const info = startInfoOf(request);
+  const waitingInfo = waitingOnInfo(info);
+  const canFill = !!startActions && waitingInfo && ownsRequest(request, viewerEmail);
+  const [canDecide, skus] = info
+    ? await Promise.all([
+        startActions ? canDecideDates(data, viewerEmail) : false,
+        canFill ? getSkuProducts() : [],
+      ])
+    : [false, []];
+  const openFields = canFill
+    ? openStartFields({ request, type, mode, data }).map((o) => ({
+        id: o.item.id,
+        label: o.item.label,
+        field: o.field,
+        value: o.value,
+      }))
+    : [];
   const today = todayInTexas();
   const facts: {
     label: string;
@@ -148,7 +185,9 @@ export async function RequestDetail({
       ? `The PM or creative manager didn’t approve it${decision?.comment ? `: “${decision.comment}”` : '.'} Change the dates or send a new request.`
       : decision?.decision === 'approved'
         ? 'Approved by the PM or creative manager. The creative team has your brief.'
-        : 'The creative team has your brief.';
+        : waitingInfo
+          ? 'The creative team has your brief, but can’t start until the missing details below arrive.'
+          : 'The creative team has your brief.';
 
   return (
     <main className="mx-auto grid max-w-6xl gap-6 px-4 pt-6 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
@@ -248,6 +287,30 @@ export async function RequestDetail({
               )}
             </div>
           </section>
+
+          {info && (
+            <StartInfoPanel
+              requestId={id}
+              info={{
+                items: info.items.map((i) => ({ id: i.id, label: i.label, done: !!i.doneAt })),
+                complete: !!info.completeAt,
+                sent: info.dates,
+                suggestion: info.suggestion,
+                decision: info.decision && { accepted: info.decision.accepted },
+              }}
+              open={openFields}
+              canFill={canFill}
+              canDecide={canDecide}
+              requester={startActions?.viewerName ?? ''}
+              brands={brands}
+              approvers={approvers}
+              skus={skus}
+              brandValue={data.values[F.brand]}
+              coBrands={data.values[F.coBrands]}
+              fill={startActions?.fill}
+              decide={startActions?.decide}
+            />
+          )}
 
           <section
             aria-labelledby="request-facts"

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { ReviewView } from '@/components/request/review-view';
 import { REQUEST_STEPS } from '@/components/request/steps';
 import { getApprovers } from '@/lib/approvers';
+import { startLaterOn } from '@/lib/flags';
 import { isAdmin } from '@/lib/roles';
 import { getBrands } from '@/lib/brands';
 import { integrationsOn } from '@creative-hub/jobs';
@@ -41,6 +42,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
       steps={REQUEST_STEPS(id)}
       stepIndex={2}
       editHref={`/requests/${id}`}
+      startLater={startLaterOn()}
       sendBar={(missing, urgent, unchecked, pmOpen) => (
         <SendBar
           id={id}

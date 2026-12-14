@@ -4,6 +4,7 @@ import { AppSidebar } from '@/components/app/app-sidebar';
 import { AppTopbar } from '@/components/app/app-topbar';
 import { FeedbackMount } from '@/components/feedback/feedback-mount';
 import { pendingApprovalCount } from '@/lib/approvals';
+import { pendingEmailCount } from '@/lib/outbound-emails';
 import { listNotifications, unreadCount } from '@/lib/notifications';
 import { isAdmin } from '@/lib/roles';
 import { requireSession } from '@/lib/session';
@@ -11,7 +12,9 @@ import { requireSession } from '@/lib/session';
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const { user } = await requireSession();
   const [toApprove, admin, unread, { items }] = await Promise.all([
-    pendingApprovalCount(),
+    Promise.all([pendingApprovalCount(), pendingEmailCount(user.email)]).then(
+      ([requests, emails]) => requests + emails,
+    ),
     isAdmin(user.email),
     unreadCount(user.email),
     listNotifications(user.email),

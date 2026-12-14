@@ -34,6 +34,8 @@ import { formDataSchema, getOwnRequest } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
 import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
 import { askStatus } from '@/lib/requests/status';
+import { startLaterOn } from '@/lib/flags';
+import { decideStartDates, saveStartAnswers } from '@/lib/start-info';
 import { isAdmin } from '@/lib/roles';
 import { requireSession } from '@/lib/session';
 
@@ -214,7 +216,10 @@ export async function submitRequest(id: string) {
   const own = await getOwnRequest(id, user.email);
   if (own.request.status !== 'draft') redirect(`/requests/${id}`);
   // An admin's own request does not wait for approval, however short the notice.
-  const res = await submitDraft(own, user.email, { skipApproval: await isAdmin(user.email) });
+  const res = await submitDraft(own, user.email, {
+    skipApproval: await isAdmin(user.email),
+    startLater: startLaterOn(),
+  });
   if (!res.ok) return res;
   revalidatePath('/requests');
   redirect(`/requests/${id}`);
@@ -268,4 +273,21 @@ export async function assistForm(
     mode: own.mode,
     input: parsed.data,
   });
+}
+
+/** The requester adds details that were missing when the request was sent. */
+export async function fillStartInfo(id: string, input: unknown) {
+  const { user } = await requireSession();
+  const res = await saveStartAnswers(await getOwnRequest(id, user.email), user, input);
+  revalidatePath(`/requests/${id}`);
+  return res.ok ? { ok: true as const } : res;
+}
+
+/** The project manager uses or declines the dates suggested once the info was complete. */
+export async function decideStartDatesAction(id: string, accept: boolean) {
+  const { user } = await requireSession();
+  const res = await decideStartDates(await getOwnRequest(id, user.email), user, accept === true);
+  revalidatePath(`/requests/${id}`);
+  revalidatePath('/requests');
+  return res;
 }

@@ -1,9 +1,11 @@
 import { F, type BriefRow, type BriefSection } from '@creative-hub/core';
 
 /*
- * The project's brief as a Google Doc, in the layout the team already reads: summary,
- * objectives, deliverables, deadline, audience, key message, references, suggested subtasks,
- * then every answer in full. Written as HTML; Drive converts it to a Doc on upload.
+ * The project's brief as a Google Doc, in the layout of the team's own template ("Template
+ * document for zapier"): the project title, then nine sections, each under a line across the
+ * page with a bold heading and plain text below. Summary, objectives (numbered), deliverables,
+ * deadline, audience, key message, references, suggested subtasks, then every answer in full.
+ * Written as HTML; Drive converts it to a Doc on upload.
  */
 
 export const GOOGLE_DOC_MIME = 'application/vnd.google-apps.document';
@@ -20,15 +22,30 @@ const esc = (value: string) =>
 
 const text = (value: string) => (value.trim() ? esc(value.trim()).replaceAll('\n', '<br>') : '—');
 
-const table = (rows: readonly BriefRow[]) =>
+/** Rows as lines, "Label: value", as the template shows plain text under each heading. */
+const lines = (rows: readonly BriefRow[]) =>
   rows.length
-    ? `<table>${rows
-        .map(
-          (r) =>
-            `<tr><td style="width:170pt"><b>${esc(r.label)}</b></td><td>${text(r.value)}</td></tr>`,
-        )
-        .join('')}</table>`
+    ? rows
+        .map((r) => `<p style="margin:0 0 3pt"><b>${esc(r.label)}:</b> ${text(r.value)}</p>`)
+        .join('')
     : '<p>—</p>';
+
+/** The objective as a numbered list, one point per line the requester wrote. */
+const numbered = (value: string) => {
+  const points = value
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:\d{1,2}[.)]|[-•*])\s+/, '').trim())
+    .filter(Boolean);
+  return points.length
+    ? `<ol>${points.map((point) => `<li>${esc(point)}</li>`).join('')}</ol>`
+    : '<p>—</p>';
+};
+
+const H1 = 'font-size:17pt;font-weight:bold;margin:0 0 8pt';
+const H2 = 'font-size:12pt;font-weight:bold;margin:6pt 0 4pt';
+const H3 = 'font-size:10pt;font-weight:bold;margin:8pt 0 3pt';
+/** One section of the template: a line across the page, the heading, then its text. */
+const block = (heading: string, body: string) => `<hr><h2 style="${H2}">${heading}</h2>${body}`;
 
 export function briefDocHtml(opts: {
   project: { number: string; name: string };
@@ -54,29 +71,28 @@ export function briefDocHtml(opts: {
   ];
   const references = pick(F.links, F.files, F.budget, F.freedom);
   const parts = [
-    `<h1>📑 PROJECT: ${esc(project.number)} — ${esc(project.name)}</h1>`,
-    '<h2>📝 Project Summary</h2>',
-    table(summary),
-    '<h2>🎯 Objectives</h2>',
-    answer(F.objective),
-    '<h2>📦 Deliverables</h2>',
-    table(section('C')),
-    '<h2>⏰ Deadline</h2>',
-    table(pick(DATES_ROW, F.typeDate)),
-    '<h2>👥 Target Audience</h2>',
-    answer(F.audience),
-    '<h2>💡 Key Message / Creative Idea</h2>',
-    answer(F.message),
-    '<h2>🔗 References &amp; Links</h2>',
-    table(references),
-    '<h2>🗂️ Suggested Subtasks</h2>',
-    subtasks.length
-      ? `<ul>${subtasks.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`
-      : `<p>${text(subtasksNote ?? '')}</p>`,
-    '<h2>✨ Full Briefing Text</h2>',
-    ...brief.flatMap((s) => [`<h3>${esc(s.code)}. ${esc(s.title)}</h3>`, table(s.rows)]),
+    `<h1 style="${H1}">📑 PROJECT: ${esc(project.number)} — ${esc(project.name)}</h1>`,
+    block('📝 Project Summary', lines(summary)),
+    block('🎯 Objectives', numbered(pick(F.objective)[0]?.value ?? '')),
+    block('📦 Deliverables', lines(section('C'))),
+    block('⏰ Deadline', lines(pick(DATES_ROW, F.typeDate))),
+    block('👥 Target Audience', answer(F.audience)),
+    block('💡 Key Message / Creative Idea', answer(F.message)),
+    block('🔗 References &amp; Links', lines(references)),
+    block(
+      '🗂️ Suggested Subtasks',
+      subtasks.length
+        ? `<ul>${subtasks.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`
+        : `<p>${text(subtasksNote ?? '')}</p>`,
+    ),
+    block(
+      '✨ Full Briefing Text',
+      brief
+        .map((s) => `<h3 style="${H3}">${esc(s.code)}. ${esc(s.title)}</h3>${lines(s.rows)}`)
+        .join(''),
+    ),
   ];
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(
     `${project.number} - Brief`,
-  )}</title></head><body style="font-family:Arial;font-size:11pt">${parts.join('')}</body></html>`;
+  )}</title></head><body style="font-family:Arial;font-size:10pt">${parts.join('')}</body></html>`;
 }

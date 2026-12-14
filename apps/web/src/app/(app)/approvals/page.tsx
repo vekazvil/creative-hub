@@ -2,9 +2,12 @@ import { formatDate } from '@creative-hub/core';
 import type { Metadata } from 'next';
 
 import { canApprove, listPendingApprovals, urgentApprovers } from '@/lib/approvals';
+import { agentEmailsOn } from '@/lib/flags';
+import { listEmailDrafts } from '@/lib/outbound-emails';
 import { requireSession } from '@/lib/session';
 
 import { ApprovalCard } from './approval-card';
+import { EmailCard } from './email-card';
 
 export const metadata: Metadata = { title: 'To approve' };
 
@@ -14,6 +17,8 @@ export default async function ApprovalsPage() {
   const allowed = canApprove(user.email);
   const pending = await listPendingApprovals();
   const demo = urgentApprovers().length === 0;
+  // Emails to outside contacts that wait for this person (their projects').
+  const emails = agentEmailsOn() ? await listEmailDrafts(user.email) : [];
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -62,6 +67,34 @@ export default async function ApprovalsPage() {
             </li>
           ))}
         </ul>
+      )}
+
+      {emails.length > 0 && (
+        <section aria-labelledby="emails" className="mt-14 scroll-mt-24" id="emails">
+          <h2 className="text-[24px] leading-tight font-semibold">Emails to send</h2>
+          <p className="mt-1 text-[17px] text-muted-foreground">
+            The assistant drafted these for the contacts of your projects. Nothing is sent until you
+            approve it.
+          </p>
+          <ul className="mt-6 space-y-4">
+            {emails.map((e) => (
+              <li key={e.id}>
+                <EmailCard
+                  email={{
+                    id: e.id,
+                    requestId: e.requestId,
+                    requestTitle: e.requestTitle,
+                    toEmail: e.toEmail,
+                    toName: e.toName,
+                    subject: e.subject,
+                    body: e.body,
+                    failed: e.status !== 'draft',
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </main>
   );

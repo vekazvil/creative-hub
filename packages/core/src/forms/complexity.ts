@@ -3,25 +3,36 @@ import { isFilled } from './sections';
 import type { FieldValues, RequestFormData, WorkType } from './types';
 
 /*
- * How heavy a request is, read from what the brief already says. A request that uses a lot of
- * resources (a retailer, a vendor, a shoot, many SKUs, packaging, something produced or bought)
- * gets a heavier workflow; a simple one stays straightforward.
+ * How heavy a request is, read from what the brief already says.
  *
- * The thresholds are a first version, to be confirmed by the creative team.
+ * Complex, as the creative team defined it (Nabor, 14 Dec 2026): projects with many
+ * deliverables, which are campaigns, videos and sometimes presentations. A complex request gets
+ * a heavier workflow; a simple one stays straightforward. The other signals (a retailer, a
+ * vendor, something produced or bought, a legal check) do not make a request complex: they say
+ * which tasks a complex one gets. Packaging is its own rule: every packaging project is reviewed
+ * by legal, complex or not.
  */
 
 export type ComplexitySignal =
-  'retailer' | 'vendor' | 'shoot' | 'many_skus' | 'packaging' | 'produced' | 'campaign' | 'legal';
+  | 'campaign'
+  | 'video'
+  | 'many_deliverables'
+  | 'retailer'
+  | 'vendor'
+  | 'shoot'
+  | 'packaging'
+  | 'produced'
+  | 'legal';
 
 export interface Complexity {
   level: 'simple' | 'complex';
   signals: ComplexitySignal[];
 }
 
-/** More products than this is "many SKUs". */
-export const MANY_SKUS = 10;
-/** This many signals make a request complex. Packaging and campaigns always are. */
-export const COMPLEX_FROM = 2;
+/** A presentation with more slides than this has "many deliverables". Our reading; to confirm. */
+export const MANY_SLIDES = 30;
+/** The signals that make a request complex. */
+const COMPLEX: readonly ComplexitySignal[] = ['campaign', 'video', 'many_deliverables'];
 
 const RETAILER_FIELDS = ['retailer_or_distributor', 'retailer_and_stores', 'retailer_or_platform'];
 const VENDOR_FIELDS = ['who_prints_it', 'printer_or_copacker_specifications', 'vendor_template'];
@@ -52,13 +63,14 @@ export function assessComplexity(
   const add = (signal: ComplexitySignal, on: boolean) => {
     if (on) signals.push(signal);
   };
+  add('campaign', type.id === 'campaign');
+  add('video', type.id === 'video' || pieces.some((p) => p.type === 'video'));
+  add('many_deliverables', type.id === 'deck' && Number(said(v, 'slide_count')) > MANY_SLIDES);
   add('retailer', anyFilled(RETAILER_FIELDS) || contacts.some((c) => c.role === 'Retailer'));
   add('vendor', anyFilled(VENDOR_FIELDS) || contacts.some((c) => c.role === 'Vendor'));
   add('shoot', SHOOT_TYPES.has(type.id) || pieces.some((p) => SHOOT_TYPES.has(p.type)));
-  add('many_skus', productCount(v) > MANY_SKUS);
-  add('packaging', type.id === 'pack');
+  add('packaging', type.id === 'pack' || pieces.some((p) => p.type === 'pack'));
   add('produced', type.budget);
-  add('campaign', type.id === 'campaign');
   add(
     'legal',
     all.some(
@@ -67,7 +79,6 @@ export function assessComplexity(
         said(x, 'is_it_a_giveaway') === 'Yes',
     ),
   );
-  const complex =
-    signals.includes('packaging') || signals.includes('campaign') || signals.length >= COMPLEX_FROM;
+  const complex = signals.some((signal) => COMPLEX.includes(signal));
   return { level: complex ? 'complex' : 'simple', signals };
 }

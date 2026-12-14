@@ -3,6 +3,8 @@ export interface EmailMessage {
   subject: string;
   text: string;
   html?: string;
+  /** Where a reply goes, when not to the sending address. */
+  replyTo?: string;
 }
 
 export interface SentEmail {

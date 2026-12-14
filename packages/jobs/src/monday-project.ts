@@ -3,6 +3,7 @@ import {
   projectTasks,
   type ProjectPlanOptions,
   type RequestFormData,
+  type WorkflowNames,
   type WorkType,
 } from '@creative-hub/core';
 
@@ -13,6 +14,10 @@ import {
  * when the team writes it, Review for complex work, Deployment when something goes out.
  * Columns are found by title, so the same code works on the sandbox copy and the real board.
  */
+
+/** The board's own status labels. */
+export const STATUS_PLANNING = 'Planning';
+export const STATUS_MISSING_INFO = 'Missing Info/materials';
 
 export const MONDAY_GROUP = '📥 Brief & Planning';
 
@@ -94,11 +99,15 @@ export function mondayProjectPlan(opts: {
   driveUrl?: string;
   /** Add the tasks of a complex request (TAILORED_PLAN). */
   tailored?: boolean;
+  /** Finance and legal by name, written on their tasks. */
+  people?: WorkflowNames;
+  /** Sent with details still missing: the item starts as "Missing Info" instead of Planning. */
+  missingInfo?: boolean;
 }): MondayProjectPlan {
-  const { type, data, project, brand, briefUrl, driveUrl, tailored } = opts;
+  const { type, data, project, brand, briefUrl, driveUrl, tailored, people: names } = opts;
   const v = data.values;
   const values: Record<string, unknown> = {
-    [COL.status]: { label: 'Planning' },
+    [COL.status]: { label: opts.missingInfo ? STATUS_MISSING_INFO : STATUS_PLANNING },
     [COL.priority]: { label: PRIORITY[String(v[F.priority])] ?? 'Normal' },
     [COL.brief]: { url: briefUrl, text: `${project.number} brief` },
     [COL.brand]: { labels: [brandLabel(brand)] },
@@ -125,7 +134,7 @@ export function mondayProjectPlan(opts: {
     group: MONDAY_GROUP,
     values,
     people,
-    subitems: processSubitems(type, data, project.name, { tailored }),
+    subitems: processSubitems(type, data, project.name, { tailored, people: names }),
   };
 }
 

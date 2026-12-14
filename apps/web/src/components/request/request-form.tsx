@@ -10,6 +10,7 @@ import {
   getWorkType,
   isFilled,
   missingRequired,
+  neededFor,
   noticeCheck,
   brandCodes,
   findBrand,
@@ -90,6 +91,11 @@ interface Props {
   requesterHint?: string;
   /** An admin's own request: an urgent one is sent without approval. */
   skipsApproval?: boolean;
+  /**
+   * Submit now, start later: only what is needed to send blocks the way to "Check and send";
+   * the rest can follow after sending.
+   */
+  startLater?: boolean;
   uploadUrl?: string;
   /** The assistant on top of the form (talk or type to fill it); absent where it can't run. */
   assist?: FormAssistProps;
@@ -113,6 +119,7 @@ export function RequestForm({
   reviewHref = `/requests/${requestId}/review`,
   changeTypeHref = '/requests/new',
   skipsApproval = false,
+  startLater = false,
   requesterHint,
   uploadUrl,
   assist,
@@ -196,6 +203,14 @@ export function RequestForm({
       return { ...d, form: rest };
     });
   const missing = useMemo(() => missingRequired(sections, data), [sections, data]);
+  // What stops the way on: everything required, or with "start later" only what is needed to send.
+  const blocking = useMemo(
+    () =>
+      startLater
+        ? missing.filter((m) => neededFor({ id: m.sectionId }, { id: m.fieldId }) === 'send')
+        : missing,
+    [missing, startLater],
+  );
   const fromNotes = uncheckedAnswers(data).filter(
     (id) => data.meta?.[id]?.source === 'notes',
   ).length;
@@ -233,9 +248,9 @@ export function RequestForm({
   }
 
   function continueToReview() {
-    if (missing.length > 0) {
+    if (blocking.length > 0) {
       setShowErrors(true);
-      goToField(missing[0]!.sectionId, missing[0]!.fieldId);
+      goToField(blocking[0]!.sectionId, blocking[0]!.fieldId);
       return;
     }
     startNav(async () => {
@@ -245,7 +260,7 @@ export function RequestForm({
     });
   }
 
-  const missingSet = new Set(missing.map((m) => `${m.sectionId}:${m.fieldId}`));
+  const missingSet = new Set(blocking.map((m) => `${m.sectionId}:${m.fieldId}`));
 
   // What the assistant filled. A field the requester is typing in, or answered by hand while the
   // assistant was thinking, stays as it is.
@@ -436,6 +451,9 @@ export function RequestForm({
                     {missing.length === 0
                       ? `All ${total} required questions are answered.`
                       : `${total - missing.length} of ${total} answered.`}
+                    {startLater && missing.length > 0 && blocking.length === 0 && (
+                      <> You can send now; the team starts once the rest arrives.</>
+                    )}
                   </p>
                   {missing.length > 0 && (
                     <ul className="mt-3 max-h-56 space-y-1 overflow-auto">
@@ -499,7 +517,11 @@ export function RequestForm({
             <div className="sticky bottom-4 z-30 mt-10">
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[28px] border border-line bg-white/95 py-2.5 pr-2.5 pl-6 shadow-(--shadow-float) backdrop-blur-xl">
                 <p className="text-sm text-subtle">
-                  {missing.length === 0 ? 'Ready to check.' : `${missing.length} required left`}
+                  {blocking.length > 0
+                    ? `${blocking.length} required left`
+                    : missing.length > 0
+                      ? `Ready to check. ${missing.length} ${missing.length === 1 ? 'detail' : 'details'} can follow after you send.`
+                      : 'Ready to check.'}
                 </p>
                 <Button
                   onClick={continueToReview}

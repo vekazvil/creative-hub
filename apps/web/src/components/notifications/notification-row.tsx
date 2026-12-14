@@ -5,13 +5,17 @@ import {
 } from '@creative-hub/core';
 import {
   Ban,
+  CalendarClock,
   CircleCheck,
   CirclePause,
   CircleX,
+  ClipboardCheck,
   Eye,
   FolderCheck,
   Hand,
+  Handshake,
   Hourglass,
+  MailQuestion,
   MessageSquare,
   PackageCheck,
   PencilLine,
@@ -54,6 +58,10 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   'work.assigned': UserPlus,
   'survey.requested': Star,
   'survey.answered': Star,
+  'info.complete': ClipboardCheck,
+  'info.dates': CalendarClock,
+  'email.approval': MailQuestion,
+  'workflow.needed': Handshake,
 };
 
 const TONES: Record<NotificationTone, string> = {

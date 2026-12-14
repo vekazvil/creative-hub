@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { canApprove, decideApproval } from '@/lib/approvals';
+import { decideEmail } from '@/lib/outbound-emails';
 import { requireSession } from '@/lib/session';
 
 const inputSchema = z.object({
@@ -25,4 +26,18 @@ export async function decideUrgentRequest(input: z.infer<typeof inputSchema>) {
   return done
     ? { ok: true as const }
     : { ok: false as const, error: 'Someone already decided on this request.' };
+}
+
+/** Approve and send, or reject, one email drafted for a project's point of contact. */
+export async function decideContactEmail(input: {
+  id: string;
+  decision: 'send' | 'reject';
+  subject: string;
+  body: string;
+}) {
+  const { user } = await requireSession();
+  const res = await decideEmail(user, input);
+  revalidatePath('/approvals');
+  revalidatePath('/', 'layout');
+  return res;
 }

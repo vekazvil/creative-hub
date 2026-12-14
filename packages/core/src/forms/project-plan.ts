@@ -9,36 +9,67 @@ import type { RequestFormData, WorkType } from './types';
  * Always: the steps of the type (see `processSteps`), and a follow-up for every outside contact
  * nobody can reach yet.
  *
- * With `tailored` (off until the creative team confirms the list): a complex request also gets
- * the tasks its brief calls for: budget, vendor and retailer specs, legal, a review and a
- * stakeholder approval. A simple request keeps exactly the steps of its type.
+ * With `tailored` (TAILORED_PLAN): a complex request (see `assessComplexity`) also gets the
+ * tasks its brief calls for: budget, vendor and retailer specs, legal, a review and a
+ * stakeholder approval. Every packaging project gets its legal review, complex or not. Any
+ * other simple request keeps exactly the steps of its type.
  */
+
+/** Who does the tasks of finance and legal, by name, so the task says whose it is. */
+export interface WorkflowNames {
+  finance?: string;
+  legal?: string;
+  /** Packaging goes to its own person, who coordinates with the packaging lawyer. */
+  packaging?: string;
+}
 
 export interface ProjectPlanOptions {
   /** Add the tasks of a complex request. Off: the steps of the type only. */
   tailored?: boolean;
+  people?: WorkflowNames;
 }
 
 type Data = Pick<RequestFormData, 'values' | 'pieces'>;
 
 const BEFORE_DEPLOYMENT = 'Deployment';
 
-/** Tasks of the whole project that a complex request adds, by where they go. */
-function complexTasks(type: WorkType, data: Data) {
+/** The roles outside the creative team that a request brings in. */
+export function workflowRoles(type: WorkType, data: Data): (keyof WorkflowNames)[] {
   const { level, signals } = assessComplexity(type, data);
-  if (level !== 'complex') return null;
   const has = (s: (typeof signals)[number]) => signals.includes(s);
+  const roles: (keyof WorkflowNames)[] = [];
+  if (level === 'complex' && has('produced')) roles.push('finance');
+  if (has('packaging')) roles.push('packaging');
+  else if (level === 'complex' && has('legal')) roles.push('legal');
+  return roles;
+}
+
+const by = (task: string, name?: string) => (name?.trim() ? `${task} (${name.trim()})` : task);
+
+/** The extra tasks of the whole project, by where they go; null when it gets none. */
+function extraTasks(type: WorkType, data: Data, people: WorkflowNames = {}) {
+  const { level, signals } = assessComplexity(type, data);
+  const complex = level === 'complex';
+  const has = (s: (typeof signals)[number]) => signals.includes(s);
+  const legal = has('packaging')
+    ? by('Legal review', people.packaging ?? people.legal)
+    : complex && has('legal') && by('Legal review', people.legal);
+  if (!complex && !legal) return null;
   return {
+    complex,
     // Right after the kickoff: what must be known or agreed before the work starts.
-    start: [
-      has('produced') && 'Budget approval (Finance)',
-      has('vendor') && 'Vendor specs and quote',
-      has('retailer') && 'Retailer specs',
-    ].filter((t): t is string => !!t),
+    start: complex
+      ? [
+          has('produced') &&
+            (people.finance?.trim()
+              ? `Budget approval (Finance, ${people.finance.trim()})`
+              : 'Budget approval (Finance)'),
+          has('vendor') && 'Vendor specs and quote',
+          has('retailer') && 'Retailer specs',
+        ].filter((t): t is string => !!t)
+      : [],
     // Before anything goes out.
-    end: [(has('legal') || has('packaging')) && 'Legal review', 'Stakeholder approval'].filter(
-      (t): t is string => !!t,
-    ),
+    end: [legal, complex && 'Stakeholder approval'].filter((t): t is string => !!t),
   };
 }
 
@@ -57,7 +88,7 @@ export function projectTasks(
 ): string[] {
   const named = (piece: string | null, step: string) => `${piece ?? title} – ${step}`;
   const followUps = contactFollowUps(data.values).map((t) => named(null, `Follow up: ${t}`));
-  const extra = opts.tailored ? complexTasks(type, data) : null;
+  const extra = opts.tailored ? extraTasks(type, data, opts.people) : null;
 
   let tasks: string[];
   if (type.process) {
@@ -78,7 +109,7 @@ export function projectTasks(
     return [...followUps, ...tasks];
   }
   // A complex request is always reviewed.
-  const steps: string[] = processSteps(type, data.values, { complex: !!extra });
+  const steps: string[] = processSteps(type, data.values, { complex: !!extra?.complex });
   const all = extra
     ? withClosing([steps[0]!, ...extra.start, ...steps.slice(1)], extra.end)
     : steps;

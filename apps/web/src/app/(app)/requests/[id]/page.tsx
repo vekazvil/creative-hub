@@ -10,10 +10,11 @@ import { freshPastWork, getTimingFor } from '@/lib/past-work';
 import { canSeeProject, itemOfRequest } from '@/lib/project-chats';
 import { freshSkus, getSkuProducts } from '@/lib/skus';
 import { getOwnRequest } from '@/lib/requests/data';
+import { startLaterOn } from '@/lib/flags';
 import { isAdmin } from '@/lib/roles';
 import { requireSession } from '@/lib/session';
 
-import { askAboutRequest, assistForm } from '../actions';
+import { askAboutRequest, assistForm, decideStartDatesAction, fillStartInfo } from '../actions';
 
 export const metadata: Metadata = { title: 'Request' };
 
@@ -34,6 +35,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         initial={await withMerchCatalog(id, type.id, data)}
         requester={user.name}
         skipsApproval={await isAdmin(user.email)}
+        startLater={startLaterOn()}
         brands={await getBrands()}
         approvers={await getApprovers()}
         skus={await getSkuProducts()}
@@ -64,6 +66,11 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       back={{ href: '/requests', label: 'My requests' }}
       startHref="/requests/new"
       projectChatHref={projectChatHref}
+      startInfo={{
+        viewerName: user.name,
+        fill: fillStartInfo.bind(null, id),
+        decide: decideStartDatesAction.bind(null, id),
+      }}
     />
   );
 }

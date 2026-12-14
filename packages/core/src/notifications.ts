@@ -23,6 +23,10 @@ export const NOTIFICATION_KINDS = [
   'work.assigned',
   'survey.requested',
   'survey.answered',
+  'info.complete',
+  'info.dates',
+  'email.approval',
+  'workflow.needed',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -140,6 +144,30 @@ export const NOTIFICATION_META: Record<
     label: 'Project feedback answered',
     description: 'A requester answered the survey sent when their project was delivered.',
     tone: 'neutral',
+  },
+  'info.complete': {
+    group: 'approvals',
+    label: 'Missing info arrived',
+    description: 'A request sent with details missing is complete; new dates may wait for you.',
+    tone: 'attention',
+  },
+  'info.dates': {
+    group: 'requests',
+    label: 'Dates after late info',
+    description: 'The project manager decided on the dates of your request once its info arrived.',
+    tone: 'neutral',
+  },
+  'email.approval': {
+    group: 'approvals',
+    label: 'Email to approve',
+    description: 'An email to an outside contact waits for you to approve before it is sent.',
+    tone: 'attention',
+  },
+  'workflow.needed': {
+    group: 'work',
+    label: 'You are needed on a project',
+    description: 'A project needs finance or legal, and that is you.',
+    tone: 'attention',
   },
 };
 
@@ -606,4 +634,100 @@ export function matchPerson<T extends { email: string; name: string }>(
   if (!name) return undefined;
   const same = candidates.filter((c) => c.name.trim().toLowerCase() === name);
   return same.length === 1 ? same[0] : undefined;
+}
+
+const uniqueEmails = (emails: readonly (string | null | undefined)[], not?: string | null) => {
+  const skip = not?.trim().toLowerCase();
+  return [...new Set(emails.flatMap((e) => (e?.trim() ? [e.trim().toLowerCase()] : [])))].filter(
+    (e) => e !== skip,
+  );
+};
+
+/** The last missing item arrived: the people who decide on the dates hear, with the suggestion. */
+export function infoCompleteNotifications(opts: {
+  to: readonly string[];
+  requestId: string;
+  title: string;
+  actorEmail: string | null;
+  suggestion?: { firstDraft?: string; finalFiles?: string; workingDays: number };
+}): NotificationDraft[] {
+  const s = opts.suggestion;
+  return uniqueEmails(opts.to, opts.actorEmail).map((email) => ({
+    recipientEmail: email,
+    requestId: opts.requestId,
+    kind: 'info.complete' as const,
+    title: s ? `New dates to confirm for ${opts.title}` : `All the info is in for ${opts.title}`,
+    body: s
+      ? `The missing info took ${s.workingDays} working ${s.workingDays === 1 ? 'day' : 'days'} to arrive.`
+      : 'The work can start.',
+    href: `/requests/${opts.requestId}`,
+    actorEmail: opts.actorEmail,
+    data: s ? { ...s } : {},
+    dedupeKey: 'info.complete',
+  }));
+}
+
+/** The project manager decided on the suggested dates: the requester hears. */
+export function infoDatesNotification(opts: {
+  to: string;
+  requestId: string;
+  title: string;
+  actorEmail: string;
+  accepted: boolean;
+  dates: string;
+}): NotificationDraft[] {
+  return uniqueEmails([opts.to], opts.actorEmail).map((email) => ({
+    recipientEmail: email,
+    requestId: opts.requestId,
+    kind: 'info.dates' as const,
+    title: opts.accepted ? `New dates for ${opts.title}` : `Dates stay the same for ${opts.title}`,
+    body: opts.dates,
+    href: `/requests/${opts.requestId}`,
+    actorEmail: opts.actorEmail,
+    data: { accepted: opts.accepted },
+    dedupeKey: 'info.dates',
+  }));
+}
+
+/** An email to an outside contact was drafted: who may approve it hears. */
+export function emailApprovalNotifications(opts: {
+  to: readonly string[];
+  requestId: string;
+  emailId: string;
+  title: string;
+  recipient: string;
+}): NotificationDraft[] {
+  return uniqueEmails(opts.to).map((email) => ({
+    recipientEmail: email,
+    requestId: opts.requestId,
+    kind: 'email.approval' as const,
+    title: `Email to ${opts.recipient} waits for your approval`,
+    body: opts.title,
+    href: '/approvals#emails',
+    actorEmail: null,
+    data: { emailId: opts.emailId },
+    dedupeKey: `email.approval:${opts.emailId}`,
+  }));
+}
+
+/** Finance or legal is needed on a project: that person hears, if they have an account. */
+export function workflowNeededNotifications(opts: {
+  to: readonly { email: string; task: string }[];
+  requestId: string;
+  title: string;
+  actorEmail: string | null;
+}): NotificationDraft[] {
+  return opts.to
+    .filter((p) => p.email.trim().toLowerCase() !== opts.actorEmail?.trim().toLowerCase())
+    .map((p) => ({
+      recipientEmail: p.email.trim().toLowerCase(),
+      requestId: opts.requestId,
+      kind: 'workflow.needed' as const,
+      title: `${p.task} needed on ${opts.title}`,
+      body: null,
+      href: `/requests/${opts.requestId}`,
+      actorEmail: opts.actorEmail,
+      data: { task: p.task },
+      dedupeKey: `workflow.needed:${p.task}`,
+    }));
 }

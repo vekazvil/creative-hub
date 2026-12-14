@@ -169,6 +169,23 @@ export async function createMondayUpdate(itemId: string, body: string) {
   return d.create_update.id;
 }
 
+/**
+ * Sets columns on an item that exists (status, dates), in Monday's column_values format, by
+ * column id. Changes values only; labels the column does not have are not created.
+ */
+export async function changeMondayColumns(
+  boardId: string,
+  itemId: string,
+  columnValues: Record<string, unknown>,
+) {
+  const d = await mondayQuery<{ change_multiple_column_values: { id: string } | null }>(
+    `mutation($b:ID!, $i:ID!, $v:JSON!){ change_multiple_column_values(board_id:$b, item_id:$i, column_values:$v, create_labels_if_missing:false){ id } }`,
+    { b: boardId, i: itemId, v: JSON.stringify(columnValues) },
+  );
+  if (!d.change_multiple_column_values) throw new MondayError('Monday did not change the item');
+  return d.change_multiple_column_values.id;
+}
+
 /** Monday user ids for these emails; unknown emails are left out. */
 export async function findMondayUserIds(emails: string[]) {
   if (!emails.length) return new Map<string, number>();

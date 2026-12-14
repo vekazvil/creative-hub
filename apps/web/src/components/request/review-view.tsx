@@ -5,6 +5,7 @@ import {
   brandCodes,
   findBrand,
   formatDate,
+  missingFor,
   missingRequired,
   noticeCheck,
   subitemsText,
@@ -52,6 +53,7 @@ export function ReviewView({
   confirmFilled,
   acceptWording,
   integrations,
+  startLater = false,
 }: {
   request: {
     title: string | null;
@@ -85,10 +87,14 @@ export function ReviewView({
   acceptWording: (fieldIds: string[]) => Promise<void>;
   /** Integrations that run when the request is sent. */
   integrations: { drive: boolean; monday: boolean; slack: boolean };
+  /** Submit now, start later: only what is needed to send must be answered here. */
+  startLater?: boolean;
 }) {
   const brief = buildBrief(type, mode, data, requester, brands, approvers);
   const sections = buildSections(type, mode, data);
-  const missing = missingRequired(sections, data);
+  const missing = startLater ? missingFor(sections, data, 'send') : missingRequired(sections, data);
+  // What can follow after sending: the team waits on it before it starts.
+  const later = startLater ? missingFor(sections, data, 'start') : [];
   const fieldsById = new Map(
     sections
       .filter((s) => s.pieceIndex === undefined)
@@ -202,8 +208,27 @@ export function ReviewView({
               )}
               {missing.length
                 ? `${missing.length} required ${missing.length === 1 ? 'question' : 'questions'} left`
-                : 'All required questions answered'}
+                : later.length
+                  ? 'Everything needed to send is answered'
+                  : 'All required questions answered'}
             </div>
+            {later.length > 0 && (
+              <div className="mt-3 text-[15px] text-muted-foreground">
+                <p>
+                  {later.length === 1 ? 'One detail' : `${later.length} details`} can follow after
+                  you send. The team starts once {later.length === 1 ? 'it arrives' : 'they arrive'}
+                  , and the timeline counts from that day.
+                </p>
+                <ul className="mt-2 list-disc space-y-0.5 pl-5">
+                  {later.slice(0, 8).map((m) => (
+                    <li key={`${m.sectionId}:${m.fieldId}`}>
+                      {m.pieceIndex === undefined ? m.label : `${m.sectionTitle}: ${m.label}`}
+                    </li>
+                  ))}
+                  {later.length > 8 && <li>and {later.length - 8} more</li>}
+                </ul>
+              </div>
+            )}
             {unchecked > 0 && (
               <div className="mt-3 flex items-start gap-2 text-[15px] text-[#8a4b00] dark:text-[#ffb35c]">
                 <Sparkles className="mt-0.5 size-4 shrink-0" />
@@ -290,7 +315,8 @@ export function ReviewView({
               missing.map((m) => m.label),
               notice?.urgent ?? false,
               unchecked,
-              pmOpen,
+              // With "start later" the project manager's questions can be answered after sending.
+              startLater ? 0 : pmOpen,
             )
           }
         />

@@ -19,3 +19,4 @@ export * from './project-surveys';
 export * from './slack-digest';
 export * from './notifications';
 export * from './board-tasks';
+export * from './outbound-emails';

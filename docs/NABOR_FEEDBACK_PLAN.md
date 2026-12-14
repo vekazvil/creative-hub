@@ -199,3 +199,99 @@ Ukupno oko 14 do 16 radnih dana. E ide prije D jer je nezavisna i ne čeka odluk
    samo predložimo PM-u?
 8. **Anketa:** ide li requesteru ili i osobi u kontekstu; skala 1–5 je u redu?
 9. **Status „Missing Info“** na Master Boardu: smijemo li ga postavljati mi pri kreiranju stavke?
+
+## 6. Naborovi odgovori (14. 12. 2026.) i šta mijenjaju
+
+| #   | Odgovor                                                                                                                                            | Šta to znači za plan                                                                                                                                                                                                    |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Adresa `creative@vilore.com`. Druga opcija: Mondayev email iz automatizacije na promjenu statusa. Poddomenu za odgovore treba provjeriti s IT-jem. | Faza D: prva polovina (nacrt, odobrenje, slanje, upis u Monday) može krenuti. Prijem odgovora i dalje čeka IT. Domena `vilore.com` mora biti potvrđena kod pošiljaoca (DNS zapisi), inače se s te adrese ne može slati. |
+| 2   | Vanjske emailove odobrava vlasnik projekta (owner). Bez vlasnika: Ana; ako nje nema: Nabor.                                                        | Faza D: odobrenje nije lista `URGENT_APPROVERS` nego osoba iz polja Owner, uz rezervni red Ana → Nabor (dvije postavke, ne u kodu).                                                                                     |
+| 3   | „Groups. Each project can be set up its own way and keep its own items.“                                                                           | Faza A se mijenja: projekat nije jedna stavka s podstavkama, nego grupe sa svojim stavkama. Vidi 6.1.                                                                                                                   |
+| 4   | Nema šablona. Referenca su boardovi kampanja: Digital Aisles Content Syndication, Embrace Spicy Planning, Embrace Spicy Content.                   | Listu grupa i stavki predlažemo mi, po uzoru na te boardove. Vidi 6.1.                                                                                                                                                  |
+| 5   | Finansije: Angeles Centeno. Legal: David Calderon. (Adrese su u Naborovoj poruci; repo je javan, pa nisu ovdje.)                                   | Uloge „Finance“ i „Legal“ na stranici People s tim osobama. Angeles ima Monday nalog; David Calderon pod tom adresom nije nađen na Mondayu (provjereno 14. 12.), pa mu se stavka ne može dodijeliti dok ga ne dodaju.   |
+| 6   | Složeno = mnogo isporuka: kampanje, video, ponekad prezentacije. Svaki packaging traži legal; packaging ide Victoru Gonzalezu.                     | `assessComplexity`: složenost po broju isporuka i tipu (kampanja, video), ne po pragu od 10 SKU-ova. Packaging uvijek dobija „Legal review“ dodijeljen Victoru (ima Monday nalog), bez obzira na složenost.             |
+| 7   | Nove datume predložiti PM-u, ne pomjerati automatski.                                                                                              | Faza C: kad informacije stignu kasno, PM dobija prijedlog novih datuma i potvrđuje ga; datumi na Mondayu se ne diraju bez potvrde.                                                                                      |
+| 8   | Anketa samo requesteru; skala 1 do 5 je u redu.                                                                                                    | Faza E je već tako urađena. Bez izmjena.                                                                                                                                                                                |
+| 9   | Creative Hub smije postaviti „Missing Info“.                                                                                                       | Faza C: stavka se pravi sa statusom „Missing Info“ kad fale stavke za početak.                                                                                                                                          |
+
+### 6.1 „Groups“: šta smo vidjeli na Mondayu
+
+Od tri navedena boarda naš token pod tim imenima ne vidi nijedan; „Project Plan — Digital Aisles
+Reimage / Omni System“ je obrisan. Vidi srodne boardove kampanja, i svi imaju isti oblik:
+
+- **Jedan board po kampanji**, npr. „01-110 How do you Spice - Campaign“ (46 stavki).
+- **Grupe su dijelovi posla**: „1. Campaign Structure“, „2. Art Direction - Master Graphics“,
+  „3. Pitch Deck“, „7. Landing Page - Design“, „8. Social Media“, „Deliverables / Done“.
+- **Stavke su zadaci ili asseti**, s kolonama Owner, Responsable, Draft Due Date, Final Deadline,
+  Status, Priority, Timeline, Working Link, Dependent On.
+- **Kolona „Brief“ veže stavku za Master Board** (`board_relation`).
+
+Zato „Groups“ najvjerovatnije znači: složen projekat dobija svoj board s grupama po dijelovima
+posla, vezan za stavku na Master Boardu. Na samom Master Boardu grupe su faze (Brief & Planning,
+Production, Delivered…) i aplikacija iz njih čita fazu zahtjeva, pa grupa po projektu tamo ne
+može postojati bez promjene načina rada tima.
+
+**Dopuna 14. 12. (workspace VFC):** tim već pravi board po većem projektu, nazvan brojem
+projekta u istom obliku koji mi dajemo: „01 154 – LC – Tastemakers Holiday 2025“, „07 65 -
+Vitafive - Website Redesign“, „08 54 - Respect Co - Digital Package“, „0030 Sales Catalog Portal
+— Project Board“. Grupe su faze ili dijelovi posla (Planning, Design Tasks, Launch Week…),
+stavke su zadaci. Kolone se razlikuju od boarda do boarda; zajedničke su Owner, Status, a često
+Responsable, Priority, Timeline, Final Deadline i linkovi (Brief, Drive, Slack). Na Master Boardu
+nema kolone koja vodi na board projekta. Naborov odgovor je doslovno „Groups“, bez riječi board:
+da grupe žive na boardu projekta zaključujemo iz ovoga, i to on treba potvrditi.
+
+**Prijedlog:** jednostavan zahtjev ostaje stavka s podstavkama na Master Boardu (kao danas).
+Složen (kampanja, video, mnogo isporuka) dobija uz tu stavku i svoj board, napravljen po uzoru na
+boardove kampanja, s grupama i stavkama iz briefa. **Ovo treba potvrditi s Naborom prije gradnje.**
+
+### 6.2 Šta je i dalje otvoreno
+
+1. Potvrda čitanja iz 6.1 (board po složenom projektu, ili grupa po projektu na nekom boardu).
+2. Poddomena za prijem odgovora na email (IT).
+3. Potvrda domene `vilore.com` za slanje s `creative@vilore.com` (DNS, IT).
+4. Anina adresa i Naborova adresa za rezervno odobrenje emailova.
+5. David Calderon nema Monday nalog pod navedenom adresom.
+
+### 6.3 Redoslijed nakon odgovora
+
+| Red | Šta                                                                            | Dana | Čeka            |
+| --- | ------------------------------------------------------------------------------ | ---- | --------------- |
+| 1   | Složenost i legal po odgovoru 6; uloge Finance i Legal na People (odgovor 5)   | 1    | ništa           |
+| 2   | Faza C: pošalji sad, počni kasnije („Missing Info“, prijedlog datuma PM-u)     | 4    | ništa           |
+| 3   | Faza D, prva polovina: nacrt emaila, odobrenje vlasnika, slanje, upis u Monday | 2–3  | DNS za slanje   |
+| 4   | Faza A: board po složenom projektu s grupama                                   | 3–4  | potvrdu iz 6.1  |
+| 5   | Faza D, druga polovina: prijem odgovora                                        | 2    | poddomenu od IT |
+
+## 7. Urađeno 14. 12. 2026. nakon odgovora (necommitano, ugašeno prekidačima)
+
+Provjere prolaze: typecheck, lint, prettier, testovi (core 287, connectors 22, jobs 12, db 9,
+web 15). **Nije isprobano u pregledniku ni na pravim servisima** (Monday upis statusa, slanje
+emaila). Migracija `0032_start_info_outbound_emails` je primijenjena samo lokalno: produkcija je
+treba **prije** deploya (kolona `requests.start_info` se čita u svakom upitu nad zahtjevima).
+
+- **Složenost i legal (odgovori 5 i 6), `TAILORED_PLAN`.** Složen = kampanja, video ili
+  prezentacija s više od 30 slajdova (prag za prezentacije je naša pretpostavka). Retailer,
+  vendor i budžet više ne čine zahtjev složenim; određuju koje zadatke složen dobija. Svaki
+  packaging dobija „Legal review“ s imenom packaging kontakta. Ljudi se unose na stranici
+  Approvers („Finance, legal and email approval“, red `workflow_people` u `settings`): ime ide u
+  naziv zadatka, osoba se dodaje u Slack kanal, dobija obavijest i email „potreban si“.
+  Nije urađeno: dodatni sloj odobrenja prije slanja (ostaje zadatak „Stakeholder approval“) i
+  dodjela osobe na podstavku na Mondayu.
+- **Faza C, pošalji sad, počni kasnije (odgovori 7 i 9), `START_LATER`.** Za slanje treba:
+  datumi i ljudi, naslov, brend, jezik, cilj, publika, poruka. Za početak: proizvodi, pitanja
+  tipa, budžet, fajlovi i obavezna pitanja PM agenta. Zahtjev poslan bez toga nosi listu u
+  `requests.start_info`; Monday stavka kreće sa statusom „Missing Info/materials“ i komentarom s
+  listom, Slack kanal dobija istu listu. Requester dopunjava na stranici zahtjeva (svaka dopuna
+  je nova verzija briefa); stiglo se upisuje kao komentar na Monday. Kad sve stigne: status se
+  vraća na „Planning“ (samo ako je još „Missing Info“), a vlasnik projekta, approveri i admini
+  dobijaju prijedlog novih datuma. Datumi se mijenjaju tek kad neko od njih potvrdi, i na Mondayu
+  samo ako kolona još pokazuje datum koji smo mi upisali. Samo za prijavljene requestere: javni
+  link i dalje traži sve odgovore, a `/track` listu samo prikazuje.
+- **Faza D, prva polovina (odgovori 1 i 2), `AGENT_EMAILS`.** Nakon slanja s otvorenim
+  stavkama agent piše nacrt emaila svakom vanjskom kontaktu s adresom (bez njih osobi u
+  kontekstu). Nacrt čeka na Approvals („Emails to send“): odobrava vlasnik projekta, bez
+  vlasnika rezervne adrese sa stranice Approvers, a admin uvijek može. Odobren email ide s
+  postojeće adrese pošiljaoca, Reply-To je onaj ko je odobrio, i upisuje se kao komentar na
+  Monday stavku. Nacrt koji traži samo ono što je u međuvremenu stiglo se povlači.
+  Nije urađeno: slanje s `creative@vilore.com` (čeka DNS), prijem odgovora (čeka poddomenu),
+  podsjetnik bez odgovora.

@@ -1,4 +1,5 @@
 import { ensureDriveFolder, uploadDriveFile } from '@creative-hub/connectors';
+import { waitingOnInfo } from '@creative-hub/core';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
@@ -7,6 +8,7 @@ import { ACCESS_COOKIE, hasAccess } from '@/lib/access-key';
 import { getOwnRequest, getPublicRequest } from '@/lib/requests/data';
 import { getActiveLink } from '@/lib/public-links';
 import { getSession } from '@/lib/session';
+import { ownsRequest, startInfoOf } from '@/lib/start-info';
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
 const ROOT_FOLDER_ID = process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID;
@@ -29,7 +31,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (!session)
         return NextResponse.json({ error: 'Sign in to upload files.' }, { status: 401 });
       const own = await getOwnRequest(id, session.user.email);
-      if (own.request.status !== 'draft')
+      // A draft, or a request sent with details missing whose owner is adding files now.
+      const adding =
+        waitingOnInfo(startInfoOf(own.request)) && ownsRequest(own.request, session.user.email);
+      if (own.request.status !== 'draft' && !adding)
         return NextResponse.json({ error: 'This request is no longer a draft.' }, { status: 409 });
     }
     const declaredSize = Number(request.headers.get('content-length') ?? 0);
