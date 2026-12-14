@@ -80,14 +80,18 @@ export async function latestChat(email: string) {
 }
 
 /** The kind of one of the owner's chats, or null when it is not theirs (or hidden). */
-export async function chatKind(id: string, email: string): Promise<'intake' | 'project' | null> {
+export async function chatKind(
+  id: string,
+  email: string,
+): Promise<'intake' | 'project' | 'general' | null> {
   if (!z.uuid().safeParse(id).success) return null;
   const [row] = await getDb()
     .select({ kind: chats.kind })
     .from(chats)
     .where(and(eq(chats.id, id), eq(chats.ownerEmail, email), isNull(chats.deletedAt)))
     .limit(1);
-  return row?.kind === 'project' ? 'project' : row ? 'intake' : null;
+  if (!row) return null;
+  return row.kind === 'project' || row.kind === 'general' ? row.kind : 'intake';
 }
 
 /** The owner's intake chats, most recent first. */
@@ -135,3 +139,20 @@ export async function getOwnChat(id: string, email: string) {
     ),
   };
 }
+
+/** The person's general chats, newest first, for the list on the side. */
+export async function listGeneralChats(email: string) {
+  const rows = await getDb()
+    .select({ id: chats.id, title: chats.title, lastMessageAt: chats.lastMessageAt })
+    .from(chats)
+    .where(and(eq(chats.ownerEmail, email), eq(chats.kind, 'general'), isNull(chats.deletedAt)))
+    .orderBy(desc(chats.lastMessageAt))
+    .limit(50);
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title ?? 'New chat',
+    lastMessageAt: r.lastMessageAt.toISOString(),
+  }));
+}
+
+export type GeneralChatRef = Awaited<ReturnType<typeof listGeneralChats>>[number];

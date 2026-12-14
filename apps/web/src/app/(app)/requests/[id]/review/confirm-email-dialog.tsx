@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Mail, Send } from 'lucide-react';
+import { ArrowLeft, Loader2, Mail, Send } from 'lucide-react';
 import { useState, useTransition } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -36,14 +36,17 @@ export function ConfirmEmailDialog({
   const [code, setCode] = useState('');
   const [demoCode, setDemoCode] = useState<string>();
   const [error, setError] = useState<string>();
-  const [pending, start] = useTransition();
+  // Apart, so the spinner shows on the button that was pressed: a new code or the send.
+  const [sendingCode, startCode] = useTransition();
+  const [sending, startSend] = useTransition();
+  const pending = sendingCode || sending;
 
   const contact = { name: name.trim(), email: email.trim() };
   const detailsOk = contact.name.length > 0 && EMAIL.test(contact.email);
   const codeOk = code.replace(/\D/g, '').length === 6;
 
   const sendCode = () =>
-    start(async () => {
+    startCode(async () => {
       setError(undefined);
       const res = await requestCode(contact);
       if (!res.ok) return setError(res.error);
@@ -53,7 +56,7 @@ export function ConfirmEmailDialog({
     });
 
   const sendRequest = () =>
-    start(async () => {
+    startSend(async () => {
       setError(undefined);
       const res = await confirm(contact, code);
       if (res === 'bad_code') setError('That code isn’t right or has expired. Try again.');
@@ -149,8 +152,13 @@ export function ConfirmEmailDialog({
               className="mt-5 h-14 text-center text-[26px] font-semibold tracking-[0.4em] placeholder:tracking-[0.4em]"
             />
             {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
-            <Button type="submit" className="mt-5 w-full" loading={pending} disabled={!codeOk}>
-              {!pending && <Send aria-hidden />}
+            <Button
+              type="submit"
+              className="mt-5 w-full"
+              loading={sending}
+              disabled={!codeOk || sendingCode}
+            >
+              {!sending && <Send aria-hidden />}
               Confirm and send
             </Button>
             <div className="mt-3 flex items-center justify-between text-sm">
@@ -167,10 +175,12 @@ export function ConfirmEmailDialog({
               </button>
               <button
                 type="button"
-                className="text-primary hover:underline disabled:opacity-50"
+                className="inline-flex items-center gap-1 text-primary hover:underline disabled:opacity-50"
                 disabled={pending}
+                aria-busy={sendingCode || undefined}
                 onClick={sendCode}
               >
+                {sendingCode && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
                 Send a new code
               </button>
             </div>

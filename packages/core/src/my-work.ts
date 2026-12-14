@@ -85,7 +85,7 @@ export function toWorkTask(item: {
 }
 
 const DONE = /^(done|approved|delivered|canceled\/rejected|cancelled)$/i;
-const stepDone = (status: string) => DONE.test(status.trim());
+export const stepDone = (status: string) => DONE.test(status.trim());
 export const taskDone = (t: WorkTask) => DONE.test(t.status.trim()) || /delivered/i.test(t.group);
 
 /** How the person is on the task: "responsible", "owner", "approver", "step: Design". */

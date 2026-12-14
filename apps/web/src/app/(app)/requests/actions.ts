@@ -34,6 +34,7 @@ import { formDataSchema, getOwnRequest } from '@/lib/requests/data';
 import { insertDraft, submitDraft, writeDraft } from '@/lib/requests/mutations';
 import { acceptRewrites, answerPm, confirmFilled } from '@/lib/requests/review-assist';
 import { askStatus } from '@/lib/requests/status';
+import { isAdmin } from '@/lib/roles';
 import { requireSession } from '@/lib/session';
 
 const { requests, events } = schema;
@@ -212,7 +213,8 @@ export async function submitRequest(id: string) {
   const { user } = await requireSession();
   const own = await getOwnRequest(id, user.email);
   if (own.request.status !== 'draft') redirect(`/requests/${id}`);
-  const res = await submitDraft(own, user.email);
+  // An admin's own request does not wait for approval, however short the notice.
+  const res = await submitDraft(own, user.email, { skipApproval: await isAdmin(user.email) });
   if (!res.ok) return res;
   revalidatePath('/requests');
   redirect(`/requests/${id}`);

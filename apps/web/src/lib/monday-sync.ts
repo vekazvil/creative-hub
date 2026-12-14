@@ -1,11 +1,18 @@
 import 'server-only';
 
-import { FOLLOW_CLOSED_MS, refreshTeamStatuses, syncBoard } from '@creative-hub/jobs';
+import {
+  activeTeamRequestIds,
+  FOLLOW_CLOSED_MS,
+  refreshTeamStatuses,
+  syncBoard,
+  syncPastWork,
+} from '@creative-hub/jobs';
 import { schema } from '@creative-hub/db';
 import { and, eq, gt, isNotNull, isNull, max, notInArray, or } from 'drizzle-orm';
 import { after } from 'next/server';
 
 import { getDb } from './db';
+import { env } from './env';
 import { workBoardId, workOn } from './my-work';
 import { notifyFromTeamStatus } from './notify';
 import { visibleTo } from './requests/data';
@@ -90,4 +97,80 @@ export async function checkMondayNow(email: string) {
     }
   });
   return { checked: true as const, done };
+}
+
+/** How long the admin's button waits for Monday before it answers; the rest finishes after. */
+const FULL_WAIT_MS = 40_000;
+/** One full read at a time per instance: a second press joins the read already running. */
+let fullRead: Promise<{
+  requests: number;
+  projects: number;
+  board: number;
+  failed: string[];
+}> | null = null;
+
+/**
+ * The admin's "Sync with Monday" in the top bar: everything the app reads from Monday, now and
+ * for everyone, whatever was read a moment ago (read only: nothing is written to Monday). The
+ * team status of every request in progress, the open projects with who is responsible for
+ * what, and the copy of the whole board with the delivered projects. Each read on its own, so
+ * one failing does not stop the others. Notifications and status emails go out as they do
+ * after the background run.
+ */
+export async function syncMondayNow() {
+  if (!process.env.MONDAY_API_TOKEN) return { synced: false as const };
+  const db = getDb();
+  let ids: string[] = [];
+
+  fullRead ??= (async () => {
+    const failed: string[] = [];
+    const step = async <T>(name: string, run: () => Promise<T>, empty: T) => {
+      try {
+        return await run();
+      } catch (error) {
+        console.error(`[sync now] ${name} failed`, error);
+        failed.push(name);
+        return empty;
+      }
+    };
+    const historyBoard = env().MONDAY_HISTORY_BOARD_ID;
+    const [team, open, all] = await Promise.all([
+      step(
+        'request statuses',
+        async () => {
+          ids = await activeTeamRequestIds(db, 500);
+          return refreshTeamStatuses(db, ids, { staleMs: 0 });
+        },
+        { read: 0 },
+      ),
+      step('open projects', async () => (workOn() ? syncBoard(db, workBoardId()) : { tasks: 0 }), {
+        tasks: 0,
+      }),
+      step(
+        'whole board',
+        async () => (historyBoard ? syncPastWork(db, historyBoard) : { items: 0 }),
+        { items: 0 },
+      ),
+    ]);
+    return { requests: team.read, projects: open.tasks, board: all.items, failed };
+  })().finally(() => {
+    fullRead = null;
+  });
+
+  const read = fullRead;
+  const result = await Promise.race([
+    read,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), FULL_WAIT_MS)),
+  ]);
+  after(async () => {
+    if (!result) await read;
+    try {
+      await notifyFromTeamStatus(ids);
+    } catch (error) {
+      console.error('[sync now] status emails failed', error);
+    }
+  });
+  return result
+    ? { synced: true as const, done: true as const, ...result }
+    : { synced: true as const, done: false as const };
 }

@@ -4,11 +4,13 @@ import { Suspense } from 'react';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import type { NotificationView } from '@/components/notifications/notification-row';
 
+import { MondaySyncButton } from './monday-sync-button';
 import { TopSearch } from './top-search';
 import { UserMenu } from './user-menu';
 
 /**
- * The bar above every page: search and notifications on the right. Below the width where the
+ * The bar above every page: search and notifications on the right, and for admins the
+ * button that reads Monday now. Below the width where the
  * sidebar shows, it also carries the app name and the account menu with the main links.
  */
 export function AppTopbar({
@@ -33,6 +35,7 @@ export function AppTopbar({
         <Suspense fallback={null}>
           <TopSearch className="hidden sm:flex" />
         </Suspense>
+        {admin && <MondaySyncButton />}
         <NotificationBell initialUnread={notifications.unread} initialItems={notifications.items} />
         <div className="lg:hidden">
           <UserMenu user={user} admin={admin} />

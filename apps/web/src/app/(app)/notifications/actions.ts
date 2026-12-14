@@ -10,7 +10,7 @@ import {
   setPrefs,
   setTeamAssignmentNotifications,
 } from '@/lib/notifications';
-import { checkMondayNow } from '@/lib/monday-sync';
+import { checkMondayNow, syncMondayNow } from '@/lib/monday-sync';
 import { requireAdmin } from '@/lib/roles';
 import { requireSession } from '@/lib/session';
 
@@ -18,6 +18,15 @@ import { requireSession } from '@/lib/session';
 export async function checkForUpdatesNow() {
   const { user } = await requireSession();
   return checkMondayNow(user.email);
+}
+
+/** Admins only: reads everything the app takes from Monday now, for everyone. */
+export async function syncMondayForEveryone() {
+  await requireAdmin();
+  const result = await syncMondayNow();
+  // Every page shows Monday's state somewhere: all of them are drawn again.
+  revalidatePath('/', 'layout');
+  return result;
 }
 
 export async function markNotificationRead(id: number) {

@@ -219,54 +219,70 @@ function StatusMap({
   const left = total > 0 ? clamp(percent(open, total), 46, 62) : 56;
   const rest = drafts + closed;
   const top = rest > 0 ? clamp(percent(drafts, rest), 42, 66) : 60;
+  // The label sits bottom left and the share bottom right, in one row so they never overlap; the
+  // share's size follows the block's width (a container), so "100%" fits a narrow block too.
   const block =
-    'relative block min-h-0 overflow-hidden outline-none transition-[filter] duration-200 hover:brightness-[0.97] focus-visible:brightness-[0.94]';
+    '@container relative flex min-h-0 flex-col justify-between overflow-hidden outline-none transition-[filter] duration-200 hover:brightness-[0.97] focus-visible:brightness-[0.94]';
+  const bottom = 'flex items-end justify-between gap-3';
+  const share = 'shrink-0 leading-none font-medium tabular-nums';
   return (
     <div className="flex h-[260px] gap-1 overflow-hidden rounded-xl">
       <Link
         href="/requests?tab=active"
-        className={cn(block, 'bg-sky-strong')}
+        className={cn(block, 'bg-sky-strong pt-3 pr-2.5 pb-[7px] pl-3.5')}
         style={{ width: `${left}%` }}
       >
-        <span className="absolute top-3 left-3.5 text-[13px] leading-4 font-semibold text-foreground">
-          In progress
-        </span>
-        <span className="absolute bottom-3 left-3.5 text-[13px] leading-4 text-ink">
-          {open}
-          <br />
-          {open === 1 ? 'request' : 'requests'}
-        </span>
-        <span className="absolute right-2.5 bottom-[7px] text-[64px] leading-none font-medium tracking-[-0.04em] text-iris tabular-nums xl:text-[87px]">
-          {percent(open, total)}%
+        <span className="text-[13px] leading-4 font-semibold text-foreground">In progress</span>
+        <span className={bottom}>
+          <span className="mb-[5px] text-[13px] leading-4 text-ink">
+            {open}
+            <br />
+            {open === 1 ? 'request' : 'requests'}
+          </span>
+          <span
+            className={cn(
+              share,
+              'text-[clamp(36px,26cqw,64px)] tracking-[-0.04em] text-iris xl:text-[clamp(36px,26cqw,87px)]',
+            )}
+          >
+            {percent(open, total)}%
+          </span>
         </span>
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Link
           href="/requests?tab=drafts"
-          className={cn(block, 'bg-plum')}
+          className={cn(block, 'bg-plum p-2.5')}
           style={{ height: `${top}%` }}
         >
-          <span className="absolute top-2.5 left-2.5 text-[13px] leading-4 font-semibold text-white">
-            Drafts
-          </span>
-          <span className="absolute bottom-2.5 left-2.5 text-[13px] leading-4 text-white">
-            {drafts} not
-            <br />
-            sent yet
-          </span>
-          <span className="absolute right-2.5 bottom-3 text-[44px] leading-none font-medium tracking-[-0.035em] text-rose tabular-nums">
-            {percent(drafts, total)}%
+          <span className="text-[13px] leading-4 font-semibold text-white">Drafts</span>
+          <span className={bottom}>
+            <span className="text-[13px] leading-4 text-white">
+              {drafts} not
+              <br />
+              sent yet
+            </span>
+            <span
+              className={cn(
+                share,
+                'mb-0.5 text-[clamp(26px,22cqw,44px)] tracking-[-0.035em] text-rose',
+              )}
+            >
+              {percent(drafts, total)}%
+            </span>
           </span>
         </Link>
-        <Link href="/requests?tab=archived" className={cn(block, 'flex-1 bg-pine')}>
-          <span className="absolute top-2.5 left-2.5 text-[13px] leading-4 font-semibold text-white">
-            Closed
-          </span>
-          <span className="absolute bottom-3 left-2.5 text-[13px] leading-4 text-white">
-            {closed} {closed === 1 ? 'project' : 'projects'}
-          </span>
-          <span className="absolute right-2.5 bottom-2.5 text-[32px] leading-none font-medium tracking-[-0.035em] text-mint tabular-nums">
-            {percent(closed, total)}%
+        <Link href="/requests?tab=archived" className={cn(block, 'flex-1 bg-pine p-2.5')}>
+          <span className="text-[13px] leading-4 font-semibold text-white">Closed</span>
+          <span className={bottom}>
+            <span className="mb-0.5 text-[13px] leading-4 text-white">
+              {closed} {closed === 1 ? 'project' : 'projects'}
+            </span>
+            <span
+              className={cn(share, 'text-[clamp(22px,16cqw,32px)] tracking-[-0.035em] text-mint')}
+            >
+              {percent(closed, total)}%
+            </span>
           </span>
         </Link>
       </div>

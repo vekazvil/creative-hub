@@ -55,6 +55,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState, useTransition, type ReactNode } from 'react';
 
+import { startNavigationProgress } from '@/components/app/navigation-progress';
 import { saveDraft } from '@/app/(app)/requests/actions';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -87,6 +88,8 @@ interface Props {
   changeTypeHref?: string;
   /** Replaces the requester field's hint, e.g. on a public link where there is no account. */
   requesterHint?: string;
+  /** An admin's own request: an urgent one is sent without approval. */
+  skipsApproval?: boolean;
   uploadUrl?: string;
   /** The assistant on top of the form (talk or type to fill it); absent where it can't run. */
   assist?: FormAssistProps;
@@ -109,6 +112,7 @@ export function RequestForm({
   stepIndex = 1,
   reviewHref = `/requests/${requestId}/review`,
   changeTypeHref = '/requests/new',
+  skipsApproval = false,
   requesterHint,
   uploadUrl,
   assist,
@@ -236,6 +240,7 @@ export function RequestForm({
     }
     startNav(async () => {
       await flush();
+      startNavigationProgress();
       router.push(reviewHref);
     });
   }
@@ -460,9 +465,11 @@ export function RequestForm({
                     >
                       {notice.workingDays} working {notice.workingDays === 1 ? 'day' : 'days'} in
                       Texas until the first deadline.{' '}
-                      {notice.urgent
-                        ? 'That’s under the normal 5 days, so the PM or creative manager approves it first.'
-                        : 'Normal notice, no rush approval needed.'}
+                      {notice.urgent && skipsApproval
+                        ? 'That’s under the normal 5 days. As an admin you send it without approval.'
+                        : notice.urgent
+                          ? 'That’s under the normal 5 days, so the PM or creative manager approves it first.'
+                          : 'Normal notice, no rush approval needed.'}
                     </p>
                   ) : (
                     <p className="text-sm text-muted-foreground">

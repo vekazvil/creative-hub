@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
+import { startNavigationProgress } from '@/components/app/navigation-progress';
 import { AuthShell } from '@/components/auth/auth-shell';
 import { Field, FormAlert } from '@/components/auth/field';
 import { PasswordChecklist } from '@/components/auth/password-checklist';
@@ -38,8 +39,12 @@ export function RegisterForm() {
       password: parsed.data.password,
       callbackURL: '/verify-email',
     });
-    setLoading(false);
-    if (error) return setFormError(authErrorMessage(error.code, error.message));
+    if (error) {
+      setLoading(false);
+      return setFormError(authErrorMessage(error.code, error.message));
+    }
+    // Still loading while the next page opens, so the button cannot be pressed twice.
+    startNavigationProgress();
     router.push(`/check-email?email=${encodeURIComponent(parsed.data.email)}`);
   }
 

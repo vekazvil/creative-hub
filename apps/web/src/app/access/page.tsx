@@ -8,7 +8,7 @@ import { AccessForm } from './access-form';
 
 export const metadata: Metadata = { title: 'Access key' };
 
-/** The access key, asked before the public request and status pages. */
+/** The access key, asked before the public request and status pages: email first, then the key. */
 export default async function AccessPage({
   searchParams,
 }: {
@@ -17,8 +17,8 @@ export default async function AccessPage({
   const { next } = await searchParams;
   return (
     <AuthShell
-      title="Enter the access key"
-      description="Sending a request without an account needs the key the creative team gave you. You only enter it once on this device."
+      title="Get your access key"
+      description="Sending a request without an account needs an access key. Enter your work email and we’ll send it to you. You only do this once on this device."
       footer={
         <>
           Have an account?{' '}

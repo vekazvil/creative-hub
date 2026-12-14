@@ -746,11 +746,20 @@ function CropOverlay({
 }: {
   frame: CapturedFrame;
   onCancel: () => void;
-  onConfirm: (crop: CropRect | null) => void;
+  onConfirm: (crop: CropRect | null) => void | Promise<void>;
 }) {
   const imgRef = useRef<HTMLImageElement>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const [rect, setRect] = useState<CropRect | null>(null);
+  // Cropping a large frame takes a moment: one click only, with a spinner on the button pressed.
+  // The overlay closes when it is done, so this never needs resetting.
+  const [working, setWorking] = useState<'whole' | 'selection' | null>(null);
+
+  function confirm(which: 'whole' | 'selection', crop: CropRect | null) {
+    if (working) return;
+    setWorking(which);
+    void onConfirm(crop);
+  }
 
   function pointAt(e: React.PointerEvent): { x: number; y: number } {
     const box = imgRef.current!.getBoundingClientRect();
@@ -827,17 +836,22 @@ function CropOverlay({
       <div className="mx-auto mt-3 flex w-full max-w-4xl items-center justify-end gap-2">
         <button
           type="button"
-          onClick={() => onConfirm(null)}
-          className="rounded-md border border-white/25 px-3 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+          onClick={() => confirm('whole', null)}
+          disabled={!!working}
+          aria-busy={working === 'whole' || undefined}
+          className="inline-flex items-center gap-2 rounded-md border border-white/25 px-3 py-2 text-sm font-medium text-white transition hover:bg-white/10 disabled:opacity-50"
         >
+          {working === 'whole' && <Loader2 className="size-4 animate-spin" aria-hidden />}
           Use whole screen
         </button>
         <button
           type="button"
-          onClick={() => onConfirm(rect)}
-          disabled={!rect}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:opacity-50"
+          onClick={() => confirm('selection', rect)}
+          disabled={!rect || !!working}
+          aria-busy={working === 'selection' || undefined}
+          className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:opacity-50"
         >
+          {working === 'selection' && <Loader2 className="size-4 animate-spin" aria-hidden />}
           Use selection
         </button>
       </div>

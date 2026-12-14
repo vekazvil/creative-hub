@@ -1,20 +1,20 @@
 /*
  * The access key in front of the public pages (/l/<token>, /track). Until outside requesters
  * are real users, anyone who only finds the app must not reach the forms, the AI or the status
- * assistant (they read our Monday data). Whoever is given the key types it once and gets a
- * signed cookie for 30 days.
+ * assistant (they read our Monday data). A visitor gives their email; when it is on one of the
+ * allowed domains (the admins' "Email domains" list) the key, a one-time code, is emailed to
+ * them. They type it once and get a signed cookie for 30 days. Sending and checking the code
+ * is in `guest.ts`; this file is the cookie.
  *
- * - The key lives only in GUEST_ACCESS_KEY (secret store). With no key set, nobody gets in:
- *   the pages stay locked rather than open.
- * - The cookie holds an expiry and an HMAC over it and a fingerprint of the key, signed with
- *   BETTER_AUTH_SECRET. It can't be forged, and changing the key signs everyone out.
+ * - The cookie holds an expiry and an HMAC over it, signed with BETTER_AUTH_SECRET. It can't
+ *   be forged. Without that secret nobody gets in.
+ * - GUEST_ACCESS_KEY is no longer typed by anyone. When set, its fingerprint is part of the
+ *   signature, so changing it still signs everyone out at once.
  * - Web Crypto only, so the proxy and server actions share this file.
  */
 
 export const ACCESS_COOKIE = 'ch_access';
 export const ACCESS_DAYS = 30;
-/** Shortest key we accept in GUEST_ACCESS_KEY; shorter means locked. */
-export const MIN_KEY_LENGTH = 16;
 
 const enc = new TextEncoder();
 
@@ -50,14 +50,7 @@ function sameText(a: string, b: string): boolean {
 function config() {
   const key = process.env.GUEST_ACCESS_KEY?.trim() ?? '';
   const secret = process.env.BETTER_AUTH_SECRET ?? '';
-  return key.length >= MIN_KEY_LENGTH && secret.length >= 32 ? { key, secret } : null;
-}
-
-/** True when the typed key is the access key. Hashes both first, so lengths don't leak. */
-export async function keyMatches(typed: string): Promise<boolean> {
-  const c = config();
-  if (!c) return false;
-  return sameText(await sha256(typed.trim()), await sha256(c.key));
+  return secret.length >= 32 ? { key, secret } : null;
 }
 
 /** A cookie value good for ACCESS_DAYS. */

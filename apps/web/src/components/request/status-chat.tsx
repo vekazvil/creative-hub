@@ -175,7 +175,8 @@ export function Formatted({ text }: { text: string }) {
     else blocks.push({ list, lines: [list ? line.replace(/^[-•*]\s+/, '') : line] });
   }
   return (
-    <div className="space-y-2">
+    // A long address or link has no spaces, so it breaks inside the word and stays in the bubble.
+    <div className="space-y-2 wrap-anywhere">
       {blocks.map((b, i) =>
         b.file ? (
           <FileBlock key={i} href={b.file} />

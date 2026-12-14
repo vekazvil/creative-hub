@@ -6,17 +6,39 @@ import {
   type ProjectNode,
   type TeamPhase,
 } from '@creative-hub/core';
-import { ChevronRight, FolderOpen, Pencil, Trash2, X } from 'lucide-react';
+import {
+  ChevronRight,
+  FilePlus2,
+  FolderOpen,
+  MessagesSquare,
+  Pencil,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { HubIcon } from '@/components/app/hub-icon';
-import type { ChatListItem } from '@/lib/chats';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import type { ChatListItem, GeneralChatRef } from '@/lib/chats';
 import { cn } from '@/lib/utils';
 
-/** What the list on the side shows: projects with the person's chats, and new-request chats. */
-export type SidebarData = { nodes: ProjectNode[]; intake: ChatListItem[] };
+/**
+ * What the list on the side shows: general chats ("Ask about projects"), projects with the
+ * person's chats, and new-request chats. `admin` only changes the words.
+ */
+export type SidebarData = {
+  nodes: ProjectNode[];
+  intake: ChatListItem[];
+  general: GeneralChatRef[];
+  admin: boolean;
+};
 
 /** Where the reader is, to mark it in the list. */
 export type SidebarActive = { chatId?: string; itemId?: string };
@@ -26,8 +48,9 @@ export type SidebarProps = {
   active: SidebarActive;
   /** A new-request chat is hidden. */
   onDeleteIntake: (id: string) => void;
-  /** A project chat is hidden. */
+  /** A project or general chat is hidden. */
   onDeleteProjectChat: (id: string) => void;
+  /** A project or general chat is renamed. */
   onRenameProjectChat: (id: string, title: string) => void;
 };
 
@@ -59,12 +82,8 @@ const PHASE_DOT: Record<TeamPhase, string> = {
   cancelled: 'bg-line',
 };
 
-/** The page of the Chat tab: the list of chats and, next to it, the chat. Fills the screen. */
-export const chatMainClass =
-  'mx-auto flex h-[calc(100dvh-var(--header-h))] w-full max-w-[1192px] gap-4 px-4 pt-3 pb-6 sm:px-6 lg:px-10';
-/** The white panel a conversation sits in. */
-export const chatPanelClass =
-  'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-white';
+// Kept in a plain module so the loading skeleton (a server component) can read them too.
+export { chatMainClass, chatPanelClass } from './chat-classes';
 
 /** "All projects" can be hundreds of rows: this many first, the rest on request. */
 const ALL_FIRST = 30;
@@ -96,6 +115,7 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
         return `${c.title} ${type}`.toLowerCase().includes(q);
       })
     : data.intake;
+  const general = q ? data.general.filter((c) => c.title.toLowerCase().includes(q)) : data.general;
 
   // Fade the list at an edge only when there is more to scroll that way.
   const measure = useCallback(() => {
@@ -113,10 +133,13 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [measure, filtered.length, intake.length, showAll]);
+  }, [measure, filtered.length, intake.length, general.length, showAll]);
 
-  const nothing = !mine.length && !all.length && !intake.length;
-  const chatCount = data.intake.length + data.nodes.reduce((n, node) => n + node.chats.length, 0);
+  const nothing = !mine.length && !all.length && !intake.length && !general.length;
+  const chatCount =
+    data.intake.length +
+    data.general.length +
+    data.nodes.reduce((n, node) => n + node.chats.length, 0);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -127,13 +150,7 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
             {chatCount}
           </span>
         </h2>
-        <Link
-          href="/chat?new=1"
-          onClick={onPick}
-          className="inline-flex h-[34px] items-center rounded-full bg-ink px-3.5 text-[13px] font-medium text-white transition-all outline-none hover:bg-ink/90 focus-visible:ring-4 focus-visible:ring-ink/20 active:scale-[0.97]"
-        >
-          + New
-        </Link>
+        <NewChatMenu admin={data.admin} onPick={onPick} />
       </div>
 
       <label className="relative mt-3 block">
@@ -173,15 +190,28 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
           </p>
         ) : (
           <>
+            {general.length > 0 && (
+              <Section title="Questions">
+                {general.map((c) => (
+                  <GeneralRow
+                    key={c.id}
+                    chat={c}
+                    {...props}
+                    here={c.id === active.chatId}
+                    onPick={onPick}
+                  />
+                ))}
+              </Section>
+            )}
             {mine.length > 0 && (
-              <Section title="My projects">
+              <Section title="My projects" divider={general.length > 0}>
                 {mine.map((n) => (
                   <ProjectRow key={n.itemId} node={n} forceOpen={!!q} onPick={onPick} {...props} />
                 ))}
               </Section>
             )}
             {all.length > 0 && (
-              <Section title="All projects" divider={mine.length > 0}>
+              <Section title="All projects" divider={general.length + mine.length > 0}>
                 {allShown.map((n) => (
                   <ProjectRow key={n.itemId} node={n} forceOpen={!!q} onPick={onPick} {...props} />
                 ))}
@@ -199,7 +229,7 @@ function ChatList({ onPick, ...props }: SidebarProps & { onPick?: () => void }) 
               </Section>
             )}
             {intake.length > 0 && (
-              <Section title="New requests" divider={mine.length + all.length > 0}>
+              <Section title="New requests" divider={general.length + mine.length + all.length > 0}>
                 {intake.map((c) => (
                   <IntakeRow
                     key={c.id}
@@ -396,7 +426,7 @@ function ChatActions({
   onDelete,
   onRename,
 }: {
-  chat: ProjectChatRef;
+  chat: { id: string; title: string };
   onDelete: (id: string) => void;
   onRename: (id: string, title: string) => void;
 }) {
@@ -571,6 +601,78 @@ function IntakeRow({
   );
 }
 
+/** "+ New": a request to the creative team, or a question about the work as a whole. */
+function NewChatMenu({ admin, onPick }: { admin: boolean; onPick?: () => void }) {
+  const item = 'items-start gap-3 rounded-[12px] px-3 py-2.5';
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="inline-flex h-[34px] items-center rounded-full bg-ink px-3.5 text-[13px] font-medium text-white transition-all outline-none hover:bg-ink/90 focus-visible:ring-4 focus-visible:ring-ink/20 active:scale-[0.97] data-[state=open]:bg-ink/90">
+        + New
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} className="w-[280px] rounded-[16px] p-1.5">
+        <DropdownMenuItem asChild className={item} onSelect={onPick}>
+          <Link href="/chat?new=1">
+            <FilePlus2 className="mt-0.5 size-4 text-ink" aria-hidden />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium text-ink">New request</span>
+              <span className="text-xs leading-[1.4] text-subtle">
+                Describe new work for the creative team.
+              </span>
+            </span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className={item} onSelect={onPick}>
+          <Link href="/chat/ask">
+            <MessagesSquare className="mt-0.5 size-4 text-ink" aria-hidden />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium text-ink">Ask about projects</span>
+              <span className="text-xs leading-[1.4] text-subtle">
+                {admin
+                  ? 'Any project, request or person, from Monday, Slack, Drive and Creative Hub.'
+                  : 'Your projects and requests, from Monday, Slack, Drive and Creative Hub.'}
+              </span>
+            </span>
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A general chat ("Ask about projects"), with rename and delete on hover. */
+function GeneralRow({
+  chat: c,
+  here,
+  onPick,
+  onDeleteProjectChat,
+  onRenameProjectChat,
+}: SidebarProps & { chat: GeneralChatRef; here: boolean; onPick?: () => void }) {
+  return (
+    <li className="group relative">
+      <Link
+        href={`/chat/${c.id}`}
+        onClick={onPick}
+        aria-current={here ? 'page' : undefined}
+        className={cn(rowBase, here ? rowActive : rowIdle)}
+      >
+        <span className="flex items-center gap-2.5">
+          <MessagesSquare className="size-3.5 shrink-0 text-subtle" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-sm leading-[17px] font-medium text-ink">
+            {c.title}
+          </span>
+          <span
+            suppressHydrationWarning
+            className="shrink-0 text-xs text-subtle tabular-nums transition-opacity group-focus-within:opacity-0 group-hover:opacity-0"
+          >
+            {when(c.lastMessageAt)}
+          </span>
+        </span>
+      </Link>
+      <ChatActions chat={c} onDelete={onDeleteProjectChat} onRename={onRenameProjectChat} />
+    </li>
+  );
+}
+
 /** The chats as a white panel on the left (wide screens). */
 export function ChatSidebar(props: SidebarProps) {
   return (
@@ -651,9 +753,21 @@ export function useSidebarData(initial: SidebarData) {
     data,
     setIntake: (fn: (list: ChatListItem[]) => ChatListItem[]) =>
       setData((d) => ({ ...d, intake: fn(d.intake) })),
-    removeProjectChat: (id: string) => mapChats((chats) => chats.filter((c) => c.id !== id)),
-    renameProjectChat: (id: string, title: string) =>
-      mapChats((chats) => chats.map((c) => (c.id === id ? { ...c, title } : c))),
+    // Project and general chats share the delete and rename actions.
+    removeProjectChat: (id: string) => {
+      mapChats((chats) => chats.filter((c) => c.id !== id));
+      setData((d) => ({ ...d, general: d.general.filter((c) => c.id !== id) }));
+    },
+    renameProjectChat: (id: string, title: string) => {
+      mapChats((chats) => chats.map((c) => (c.id === id ? { ...c, title } : c)));
+      setData((d) => ({
+        ...d,
+        general: d.general.map((c) => (c.id === id ? { ...c, title } : c)),
+      }));
+    },
+    /** A general chat got a message: it moves to the top of its list. */
+    touchGeneralChat: (chat: GeneralChatRef) =>
+      setData((d) => ({ ...d, general: [chat, ...d.general.filter((c) => c.id !== chat.id)] })),
     /** A project chat got a message: it moves to the top of its project, the project to the top. */
     touchProjectChat: (itemId: string, chat: Omit<ProjectChatRef, 'mondayItemId'>) =>
       setData((d) => {

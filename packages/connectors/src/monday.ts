@@ -496,3 +496,36 @@ export async function readMondayWork(
     })),
   }));
 }
+
+export interface MondayWebhook {
+  id: string;
+  event: string;
+  boardId: string;
+}
+
+/** Read only: the webhooks on a board (everyone's, not only ours). */
+export async function listMondayWebhooks(boardId: string): Promise<MondayWebhook[]> {
+  const d = await mondayQuery<{
+    webhooks: { id: string; event: string; board_id: string }[] | null;
+  }>(`query($b:ID!){ webhooks(board_id:$b){ id event board_id } }`, { b: boardId });
+  return (d.webhooks ?? []).map((w) => ({ id: w.id, event: w.event, boardId: w.board_id }));
+}
+
+/**
+ * Adds one webhook to a board: Monday will post to `url` when `event` happens there. Monday
+ * first posts a challenge to the address and refuses when it is not answered, so the address
+ * must be live. Adds only: webhooks are never removed from here.
+ */
+export async function createMondayWebhook(
+  boardId: string,
+  url: string,
+  event: string,
+): Promise<{ id: string }> {
+  if (!/^[a-z_]{3,60}$/.test(event)) throw new MondayError(`Not a webhook event: ${event}`);
+  const d = await mondayQuery<{ create_webhook: { id: string } | null }>(
+    `mutation($b:ID!, $u:String!){ create_webhook(board_id:$b, url:$u, event:${event}){ id } }`,
+    { b: boardId, u: url },
+  );
+  if (!d.create_webhook) throw new MondayError('Monday did not add the webhook');
+  return { id: d.create_webhook.id };
+}

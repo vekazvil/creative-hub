@@ -27,7 +27,7 @@ import {
   type FieldValue,
   type UploadedFileRef,
 } from '@creative-hub/core';
-import { Check, ChevronsUpDown, FileText, Plus, Upload, X } from 'lucide-react';
+import { Check, ChevronsUpDown, FileText, Loader2, Plus, Upload, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { createContext, use, useEffect, useId, useMemo, useRef, useState } from 'react';
 
@@ -925,14 +925,19 @@ function FilePicker({
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          add(e.dataTransfer.files);
+          // One batch at a time: a drop while uploading would race the list it updates.
+          if (!uploading) void add(e.dataTransfer.files);
         }}
         className={cn(
           'flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border border-dashed px-4 py-6 text-center transition-colors',
           over ? 'border-primary bg-accent' : 'border-input hover:bg-muted/60',
         )}
       >
-        <Upload className="size-5 text-muted-foreground" aria-hidden />
+        {uploading ? (
+          <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
+        ) : (
+          <Upload className="size-5 text-muted-foreground" aria-hidden />
+        )}
         <span className="text-[15px] font-medium">{uploading ? 'Uploading…' : 'Choose files'}</span>
         <span className="text-sm text-muted-foreground">{field.hint ?? 'or drop them here'}</span>
         <input
@@ -941,7 +946,7 @@ function FilePicker({
           multiple
           disabled={uploading}
           className="sr-only"
-          onChange={(e) => add(e.target.files)}
+          onChange={(e) => void add(e.target.files)}
         />
       </label>
       {uploadError && (

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { ReviewView } from '@/components/request/review-view';
 import { REQUEST_STEPS } from '@/components/request/steps';
 import { getApprovers } from '@/lib/approvers';
+import { isAdmin } from '@/lib/roles';
 import { getBrands } from '@/lib/brands';
 import { integrationsOn } from '@creative-hub/jobs';
 
@@ -26,6 +27,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
   const own = await getOwnRequest(id, user.email);
   const { request, type, mode, data } = own;
   if (request.status !== 'draft') redirect(`/requests/${id}`);
+  const admin = await isAdmin(user.email);
 
   return (
     <ReviewView
@@ -40,7 +42,14 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
       stepIndex={2}
       editHref={`/requests/${id}`}
       sendBar={(missing, urgent, unchecked, pmOpen) => (
-        <SendBar id={id} missing={missing} urgent={urgent} unchecked={unchecked} pmOpen={pmOpen} />
+        <SendBar
+          id={id}
+          missing={missing}
+          urgent={urgent}
+          skipsApproval={admin}
+          unchecked={unchecked}
+          pmOpen={pmOpen}
+        />
       )}
       pm={getPmReview(own, user.email, user.name)}
       answerPm={answerPmQuestionsAction.bind(null, id)}

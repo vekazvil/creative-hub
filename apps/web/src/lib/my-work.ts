@@ -163,7 +163,7 @@ export function toCard(view: WorkView, task: WorkTask, own: boolean): WorkCard {
 }
 
 /** What was said in the Slack channels of these Monday items (the daily read), by item id. */
-async function slackContext(itemIds: string[]): Promise<Map<string, string[]>> {
+export async function slackContext(itemIds: string[]): Promise<Map<string, string[]>> {
   if (!itemIds.length) return new Map();
   const rows = await getDb()
     .select({

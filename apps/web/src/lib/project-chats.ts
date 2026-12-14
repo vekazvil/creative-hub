@@ -14,13 +14,26 @@ import {
   type WorkTask,
 } from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { z } from 'zod';
 
 import { getAiClient, logAiCall } from './ai';
-import { listChats } from './chats';
+import { listChats, listGeneralChats } from './chats';
 import { getDb } from './db';
 import { env } from './env';
 import { freshBoard, freshSlackDigest, freshTeamStatus } from './jobs';
@@ -163,8 +176,12 @@ const accessFor = cache(async (email: string, name: string): Promise<ProjectAcce
 
 /** Everything the list on the side of the Chat tab shows. */
 export async function sidebarData(user: User) {
-  const [access, intake] = await Promise.all([projectAccess(user), listChats(user.email)]);
-  return { nodes: access.nodes, intake };
+  const [access, intake, general] = await Promise.all([
+    projectAccess(user),
+    listChats(user.email),
+    listGeneralChats(user.email),
+  ]);
+  return { nodes: access.nodes, intake, general, admin: access.role === 'admin' };
 }
 
 /** True when the person may see this project (also a finished one they have chats in). */
@@ -438,7 +455,7 @@ export async function askProject(
   }
 }
 
-/** Renames one of the person's project chats. */
+/** Renames one of the person's project or general chats. */
 export async function renameChat(user: User, chatId: string, title: string) {
   const clean = title.replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!clean || !z.uuid().safeParse(chatId).success) return false;
@@ -449,7 +466,7 @@ export async function renameChat(user: User, chatId: string, title: string) {
       and(
         eq(chats.id, chatId),
         eq(chats.ownerEmail, user.email),
-        eq(chats.kind, 'project'),
+        inArray(chats.kind, ['project', 'general']),
         isNull(chats.deletedAt),
       ),
     )

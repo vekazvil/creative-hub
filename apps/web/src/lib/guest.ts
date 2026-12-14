@@ -3,13 +3,14 @@ import 'server-only';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 
 import { ConsoleEmailSender } from '@creative-hub/connectors';
-import { normalizeEmail } from '@creative-hub/core';
+import { isEmailAllowed, normalizeEmail } from '@creative-hub/core';
 import { schema } from '@creative-hub/db';
 import { and, count, desc, eq, gt, isNull, ne } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 
 import { getDb } from './db';
 import { getEmailSender } from './email';
+import { getAllowedDomains } from './email-domains';
 import { env } from './env';
 import { codeEmail } from './guest-emails';
 
@@ -47,7 +48,7 @@ export function codeShownOnScreen() {
 }
 
 export type RequestCodeResult = { ok: true; demoCode?: string } | { ok: false; error: string };
-export type CodePurpose = 'status' | 'send';
+export type CodePurpose = 'status' | 'send' | 'access';
 
 /** Makes a code for this email and sends it, within the per-email limit. */
 async function issueCode(email: string, purpose: CodePurpose): Promise<RequestCodeResult> {
@@ -92,6 +93,25 @@ export async function requestStatusCode(input: string): Promise<RequestCodeResul
 /** Public link: a code to confirm the sender's email before the request is sent. */
 export async function requestSendCode(email: string): Promise<RequestCodeResult> {
   return issueCode(email, 'send');
+}
+
+/**
+ * /access: emails the access key (a one-time code) when the email is on one of the domains the
+ * admins keep on the "Email domains" page. With no list at all nobody gets one: the public
+ * pages stay locked rather than open.
+ */
+export async function requestAccessCode(input: string): Promise<RequestCodeResult> {
+  const email = normalizeEmail(input);
+  if (!email) return { ok: false, error: 'Enter a valid email.' };
+  const { domains } = await getAllowedDomains();
+  if (!domains.length)
+    return { ok: false, error: 'Access isn’t set up yet. Ask the creative team.' };
+  if (!isEmailAllowed(email, domains))
+    return {
+      ok: false,
+      error: 'This email can’t get an access key. Use your work email, or ask the creative team.',
+    };
+  return issueCode(email, 'access');
 }
 
 /** Checks a code; a right one is used up, a wrong one counts as a guess. */

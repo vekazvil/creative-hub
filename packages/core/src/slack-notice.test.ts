@@ -129,6 +129,20 @@ describe('Slack helpers', () => {
     ).toBe('@Ana can you check the file & tell @someone? @here');
   });
 
+  it('leaves no email markup, emoji codes or bold stars', () => {
+    expect(
+      plainSlackText(
+        ":rocket: *We have something new from Vekaz!*\n*PROJECT:* 01.14 – LC – Crispy\nRequested by Ana (<mailto:ana@x.test|ana@x.test>) · call <tel:+123|+1 23> or <mailto:b@x.test>\nLet's make it shine :sparkles:",
+        new Map(),
+      ),
+    ).toBe(
+      "We have something new from Vekaz!\nPROJECT: 01.14 – LC – Crispy\nRequested by Ana (ana@x.test) · call +1 23 or b@x.test\nLet's make it shine",
+    );
+    expect(plainSlackText('Meet at 10:30:45, ratio 2*3*4, 5 * 6 * 7', new Map())).toBe(
+      'Meet at 10:30:45, ratio 2*3*4, 5 * 6 * 7',
+    );
+  });
+
   it('writes the card line from the summary, else from the author', () => {
     expect(slackNoticeLine('Florence Delitzsch', 'Florence asks Ana to confirm the copy.')).toBe(
       'Florence asks Ana to confirm the copy.',

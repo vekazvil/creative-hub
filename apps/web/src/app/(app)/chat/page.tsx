@@ -25,10 +25,12 @@ export default async function ChatPage({
   const startNew = typeof q === 'string' || fresh !== undefined;
   const sidebar = await sidebarData(user);
   if (!startNew) {
-    // Project chats and new-request chats together, the one with the latest message first.
-    const latest = [...sidebar.intake, ...sidebar.nodes.flatMap((n) => n.chats)].sort((a, b) =>
-      b.lastMessageAt.localeCompare(a.lastMessageAt),
-    )[0];
+    // Every kind of chat together, the one with the latest message first.
+    const latest = [
+      ...sidebar.intake,
+      ...sidebar.general,
+      ...sidebar.nodes.flatMap((n) => n.chats),
+    ].sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt))[0];
     if (latest) redirect(`/chat/${latest.id}`);
   }
   return (

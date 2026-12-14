@@ -6,7 +6,7 @@ import {
   type MerchGroup,
   type MerchSpec,
 } from '@creative-hub/core';
-import { Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
@@ -77,6 +77,7 @@ export function MerchEditor({ initial }: { initial: MerchGroup[] }) {
   const [groups, setGroups] = useState<Group[]>(() => toRows(initial));
   const [dirty, setDirty] = useState(false);
   const [saving, startSaving] = useTransition();
+  const [resetting, startReset] = useTransition();
 
   const change = (fn: (g: Group[]) => Group[]) => {
     setGroups(fn);
@@ -106,7 +107,7 @@ export function MerchEditor({ initial }: { initial: MerchGroup[] }) {
   function reset() {
     if (!window.confirm('Go back to the original list? Your changes to the list are replaced.'))
       return;
-    startSaving(async () => {
+    startReset(async () => {
       await resetMerchItems();
       window.location.reload();
     });
@@ -238,14 +239,20 @@ export function MerchEditor({ initial }: { initial: MerchGroup[] }) {
         <button
           type="button"
           onClick={reset}
-          disabled={saving}
+          disabled={saving || resetting}
+          aria-busy={resetting || undefined}
           className="inline-flex items-center gap-1.5 text-[14px] text-muted-foreground hover:text-foreground"
         >
-          <RotateCcw className="size-4" /> Original list
+          {resetting ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          ) : (
+            <RotateCcw className="size-4" />
+          )}{' '}
+          Original list
         </button>
         <div className="ml-auto flex items-center gap-3">
           {dirty && <span className="text-[14px] text-muted-foreground">Not saved yet</span>}
-          <Button onClick={save} disabled={!dirty || saving}>
+          <Button onClick={save} loading={saving} disabled={!dirty || resetting}>
             {saving ? 'Saving…' : 'Save list'}
           </Button>
         </div>

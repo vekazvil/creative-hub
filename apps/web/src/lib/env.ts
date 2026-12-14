@@ -32,6 +32,11 @@ const schema = z.object({
   URGENT_APPROVERS: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().default('gpt-5.4-mini'),
+  /**
+   * The model of the general chat ("Ask about projects") only. It reads the whole board in one
+   * go, where a larger model is clearly more exact. Empty: the same as OPENAI_MODEL.
+   */
+  OPENAI_CHAT_MODEL: z.string().optional(),
   /** Speech to text for the microphone buttons (chat, describe box, new request). */
   OPENAI_TRANSCRIBE_MODEL: z.string().default('gpt-transcribe'),
 });

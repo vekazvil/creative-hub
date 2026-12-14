@@ -19,6 +19,7 @@ export function SendBar({
   id,
   missing,
   urgent,
+  skipsApproval = false,
   unchecked = 0,
   pmOpen = 0,
   submit = submitRequest,
@@ -28,6 +29,8 @@ export function SendBar({
   id: string;
   missing: string[];
   urgent: boolean;
+  /** An admin's own request: sent straight to the team, however short the notice. */
+  skipsApproval?: boolean;
   /** Answers filled in for the requester that they haven't confirmed yet. */
   unchecked?: number;
   /** Required PM questions still open; null while the PM agent is reading the brief. */
@@ -90,9 +93,11 @@ export function SendBar({
                 ? 'Answer the budget question from the project manager, at the top.'
                 : unchecked > 0
                   ? `Confirm ${unchecked === 1 ? 'the answer' : `the ${unchecked} answers`} filled in for you, at the top.`
-                  : urgent
-                    ? 'Under 5 working days: the PM or creative manager approves first.'
-                    : 'Everything required is answered.'}
+                  : urgent && skipsApproval
+                    ? 'Under 5 working days. As an admin you send it without approval.'
+                    : urgent
+                      ? 'Under 5 working days: the PM or creative manager approves first.'
+                      : 'Everything required is answered.'}
         </p>
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
           <Button

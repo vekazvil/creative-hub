@@ -132,7 +132,8 @@ export async function writeDraftKey(id: string, key: 'assist' | 'pm' | 'merch', 
 
 /**
  * Turns a complete draft into brief version 1. Under 5 working days it waits for approval,
- * otherwise the project creation job is queued.
+ * otherwise the project creation job is queued. An admin's own request never waits: with
+ * `skipApproval` an urgent one goes straight to the team, and the event says why.
  */
 export async function submitDraft(
   r: {
@@ -143,7 +144,7 @@ export async function submitDraft(
   },
   actorEmail: string,
   /** For a public link: the person who gave their email becomes requester and sender. */
-  opts: { requesterEmail?: string } = {},
+  opts: { requesterEmail?: string; skipApproval?: boolean } = {},
 ) {
   const { request, type, mode } = r;
   // Every project gets a Slack channel. Requests sent while it was a choice keep `false`.
@@ -169,7 +170,9 @@ export async function submitDraft(
     request.firstDraftOn ?? undefined,
     request.finalFilesOn ?? undefined,
   ]);
-  const urgent = notice?.urgent ?? false;
+  const skipped = (notice?.urgent ?? false) && !!opts.skipApproval;
+  // From here on "urgent" means: waits for an approver.
+  const urgent = (notice?.urgent ?? false) && !skipped;
   const nextStatus = urgent ? 'pending_approval' : 'submitted';
 
   await getDb().transaction(async (tx) => {
@@ -200,7 +203,13 @@ export async function submitDraft(
       fromStatus: 'draft',
       toStatus: nextStatus,
       briefVersion: 1,
-      data: notice ? { workingDays: notice.workingDays, deadline: notice.deadline } : {},
+      data: notice
+        ? {
+            workingDays: notice.workingDays,
+            deadline: notice.deadline,
+            ...(skipped && { approvalSkipped: 'admin' }),
+          }
+        : {},
     });
     // In-app notifications, with the change they tell: the person involved and the link's
     // owner hear it was sent; for an urgent one the approvers hear it waits for them.

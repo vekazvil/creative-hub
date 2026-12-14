@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { startNavigationProgress } from '@/components/app/navigation-progress';
 import { markAllNotificationsRead, markNotificationRead } from '@/app/(app)/notifications/actions';
 
 import {
@@ -47,6 +48,7 @@ export function NotificationList({
         window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED)),
       );
     }
+    startNavigationProgress();
     router.push(n.href);
   }
 

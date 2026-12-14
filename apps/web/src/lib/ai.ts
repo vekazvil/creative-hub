@@ -19,6 +19,22 @@ export function getAiClient(): AiClient {
   return client;
 }
 
+let chatClient: AiClient | undefined;
+
+/** The client of the general chat: its own model when OPENAI_CHAT_MODEL is set. */
+export function getChatAiClient(): AiClient {
+  const { OPENAI_API_KEY, OPENAI_MODEL, OPENAI_CHAT_MODEL } = env();
+  if (!OPENAI_API_KEY || !OPENAI_CHAT_MODEL || OPENAI_CHAT_MODEL === OPENAI_MODEL)
+    return getAiClient();
+  // Long lists in, long lists out: more time than a form question gets.
+  chatClient ??= new OpenAiClient({
+    apiKey: OPENAI_API_KEY,
+    model: OPENAI_CHAT_MODEL,
+    timeout: 120_000,
+  });
+  return chatClient;
+}
+
 function fakeIntakeTurn(lastMessage: string): IntakeTurn {
   const s = suggestWorkType(lastMessage);
   return intakeTurnSchema.parse({

@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Download, X } from 'lucide-react';
+import { Check, Download, Loader2, X } from 'lucide-react';
 import { useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
@@ -286,6 +286,7 @@ function PersonRow({ person }: { person: Person }) {
           type="button"
           aria-label={`Remove ${person.name}`}
           disabled={removing}
+          aria-busy={removing || undefined}
           onClick={() => {
             if (!confirm(`Remove ${person.name} from the list?`)) return;
             startRemove(async () => {
@@ -295,7 +296,11 @@ function PersonRow({ person }: { person: Person }) {
           }}
           className="flex size-[38px] items-center justify-center rounded-full bg-field text-ink transition-colors outline-none hover:bg-alert hover:text-white focus-visible:ring-4 focus-visible:ring-ink/15 disabled:cursor-default"
         >
-          <HubIcon name="trash" box={15} />
+          {removing ? (
+            <Loader2 className="size-[15px] animate-spin" aria-hidden />
+          ) : (
+            <HubIcon name="trash" box={15} />
+          )}
         </button>
       </div>
     </div>

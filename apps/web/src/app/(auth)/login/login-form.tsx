@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
+import { startNavigationProgress } from '@/components/app/navigation-progress';
 import { AuthShell } from '@/components/auth/auth-shell';
 import { Field, FormAlert } from '@/components/auth/field';
 import { Button } from '@/components/ui/button';
@@ -48,11 +49,13 @@ export function LoginForm({
     if (error) {
       setLoading(false);
       if (error.code === 'EMAIL_NOT_VERIFIED') {
+        startNavigationProgress();
         router.push(`/check-email?email=${encodeURIComponent(parsed.data.email)}`);
         return;
       }
       return setFormError(authErrorMessage(error.code, error.message));
     }
+    startNavigationProgress();
     router.replace(safeRedirect(next));
     router.refresh();
   }

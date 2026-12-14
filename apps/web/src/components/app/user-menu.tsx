@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Home,
   Link2,
+  Loader2,
   LogOut,
   MessageCircle,
   MessageSquareText,
@@ -27,6 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { startNavigationProgress } from '@/components/app/navigation-progress';
 import { authClient } from '@/lib/auth-client';
 
 function initials(name: string) {
@@ -63,6 +65,7 @@ export function UserMenu({
   async function signOut() {
     setSigningOut(true);
     await authClient.signOut();
+    startNavigationProgress();
     router.replace('/login');
     router.refresh();
   }
@@ -184,7 +187,8 @@ export function UserMenu({
             void signOut();
           }}
         >
-          <LogOut /> {signingOut ? 'Signing out…' : 'Sign out'}
+          {signingOut ? <Loader2 className="animate-spin" aria-hidden /> : <LogOut />}{' '}
+          {signingOut ? 'Signing out…' : 'Sign out'}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

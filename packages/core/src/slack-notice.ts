@@ -103,6 +103,8 @@ export function slackPermalink(channelUrl: string, ts: string): string {
 /**
  * Slack markup as plain words, for the summary: "<@U1>" becomes "@Ana" when we know the name
  * (else "@someone"), links keep their label, channel and group mentions lose the brackets.
+ * Email and phone links become the address alone, emoji codes (":rocket:") and the stars around
+ * bold words go, so a person reading the text in chat sees words and no markup.
  */
 export function plainSlackText(text: string, names: ReadonlyMap<string, string>): string {
   return text
@@ -114,6 +116,12 @@ export function plainSlackText(text: string, names: ReadonlyMap<string, string>)
     .replace(/<!(here|channel|everyone)>/g, '@$1')
     .replace(/<(https?:[^|>]+)\|([^>]+)>/g, '$2')
     .replace(/<(https?:[^>]+)>/g, '$1')
+    .replace(/<(?:mailto|tel):[^|>]+\|([^>]+)>/g, '$1')
+    .replace(/<(?:mailto|tel):([^>]+)>/g, '$1')
+    .replace(/(?<![\w:]):[a-z0-9_+-]*[a-z_][a-z0-9_+-]*:(?::skin-tone-\d:)?(?!\w)/g, '')
+    .replace(/(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/^ +| +$/gm, '')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&')

@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+import { startNavigationProgress } from '@/components/app/navigation-progress';
 import { HubIcon } from '@/components/app/hub-icon';
 
 import {
@@ -61,6 +62,7 @@ export function NotificationBell({
           window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED)),
         );
       }
+      startNavigationProgress();
       router.push(n.href);
     },
     [router],

@@ -17,6 +17,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
+import { startNavigationProgress } from '@/components/app/navigation-progress';
 import { AssistantMark } from '@/components/app/assistant-mark';
 import { HubIcon, type HubIconName } from '@/components/app/hub-icon';
 import { Button } from '@/components/ui/button';
@@ -197,6 +198,7 @@ export function Chat({
   function reset() {
     // Opened as a saved chat: its page is a different route, so navigate.
     if (initialChatId) {
+      startNavigationProgress();
       router.push('/chat?new=1');
       return;
     }

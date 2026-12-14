@@ -3,6 +3,7 @@
 import { formatDate } from '@creative-hub/core';
 import { ChevronRight, LogOut } from 'lucide-react';
 import Link from 'next/link';
+import { useFormStatus } from 'react-dom';
 
 import { StatusBadge } from '@/components/request/status-badge';
 import { StatusChat, type StatusMsg } from '@/components/request/status-chat';
@@ -13,6 +14,17 @@ import { cn } from '@/lib/utils';
 import { askAboutStatus, signOutStatus } from './actions';
 
 const SUGGESTIONS = ['Where is my latest request?', 'When is the first draft due?'];
+
+/** Spins while the sign-out runs, so a slow server does not look like a dead click. */
+function SignOutButton() {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="submit" variant="ghost" size="sm" loading={pending}>
+      {!pending && <LogOut aria-hidden />}
+      Sign out
+    </Button>
+  );
+}
 
 export function StatusView({
   email,
@@ -31,10 +43,7 @@ export function StatusView({
           <p className="mt-1 text-[15px] text-muted-foreground">Signed in as {email}</p>
         </div>
         <form action={signOutStatus}>
-          <Button type="submit" variant="ghost" size="sm">
-            <LogOut aria-hidden />
-            Sign out
-          </Button>
+          <SignOutButton />
         </form>
       </div>
 

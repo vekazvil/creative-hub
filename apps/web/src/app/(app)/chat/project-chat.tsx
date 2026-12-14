@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
+import { startNavigationProgress } from '@/components/app/navigation-progress';
 import { AssistantMark } from '@/components/app/assistant-mark';
 import { Formatted } from '@/components/request/status-chat';
 import { Button } from '@/components/ui/button';
@@ -65,7 +66,7 @@ const dateFmt = new Intl.DateTimeFormat('en-US', {
 const day = (date: string | null) => (date ? dateFmt.format(new Date(`${date}T12:00:00Z`)) : null);
 
 /** The side list's handlers for a page that is not an intake chat. */
-function useSidebar(
+export function useSidebar(
   initial: SidebarData,
   active: SidebarProps['active'],
   onGone?: (id: string) => void,
@@ -118,7 +119,9 @@ export function ProjectChat({
     { chatId, itemId: project.itemId },
     // The open chat was deleted: back to the project.
     (id) => {
-      if (id === chatId) router.push(`/chat/p/${project.itemId}?new=1`);
+      if (id !== chatId) return;
+      startNavigationProgress();
+      router.push(`/chat/p/${project.itemId}?new=1`);
     },
   );
 

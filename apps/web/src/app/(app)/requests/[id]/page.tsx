@@ -10,6 +10,7 @@ import { freshPastWork, getTimingFor } from '@/lib/past-work';
 import { canSeeProject, itemOfRequest } from '@/lib/project-chats';
 import { freshSkus, getSkuProducts } from '@/lib/skus';
 import { getOwnRequest } from '@/lib/requests/data';
+import { isAdmin } from '@/lib/roles';
 import { requireSession } from '@/lib/session';
 
 import { askAboutRequest, assistForm } from '../actions';
@@ -32,6 +33,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         mode={mode}
         initial={await withMerchCatalog(id, type.id, data)}
         requester={user.name}
+        skipsApproval={await isAdmin(user.email)}
         brands={await getBrands()}
         approvers={await getApprovers()}
         skus={await getSkuProducts()}
