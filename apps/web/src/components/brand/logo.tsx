@@ -73,7 +73,7 @@ export function PowerhouseLogo({ className }: { className?: string }) {
       ))}
       <span
         aria-hidden
-        className="absolute top-0 left-0 block h-[95.655px] w-[140px] overflow-hidden"
+        className="absolute top-0 left-0 block h-[95.655px] w-[140px] overflow-hidden mix-blend-soft-light"
         style={{
           maskImage: mask,
           WebkitMaskImage: mask,
@@ -86,7 +86,7 @@ export function PowerhouseLogo({ className }: { className?: string }) {
         <img
           alt=""
           src="/brand/powerhouse-texture.png"
-          className="absolute left-0 block h-[198.847px] w-[140.348px] max-w-none object-cover mix-blend-soft-light"
+          className="absolute left-0 block h-[198.847px] w-[140.348px] max-w-none object-cover"
           style={{ top: -75.02 }}
         />
       </span>
