@@ -16,26 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Run due jobs on staging
-        env:
-          JOBS_URL: ${{ secrets.JOBS_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          VERCEL_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: |
-          # Secrets pasted with a space or newline break the URL or the header: strip them.
-          JOBS_URL="$(printf '%s' "$JOBS_URL" | tr -d '[:space:]')"
-          CRON_SECRET="$(printf '%s' "$CRON_SECRET" | tr -d '[:space:]')"
-          VERCEL_BYPASS="$(printf '%s' "$VERCEL_BYPASS" | tr -d '[:space:]')"
-          curl --fail-with-body --silent --show-error --max-time 90 \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            -H "x-vercel-protection-bypass: $VERCEL_BYPASS" \
-            "$JOBS_URL"
-
-      # Production: the same run, so notifications from Monday (draft ready, comments, changes
-      # on the item) and the board snapshot for Chat stay fresh there too. Skipped until the
-      # repo has the PROD_JOBS_URL and PROD_CRON_SECRET secrets.
+      # Production is the only deployment. The run retries due jobs and reads Monday, so
+      # notifications (draft ready, comments, changes on the item) and the board snapshot for
+      # Chat stay fresh. Skipped until the repo has PROD_JOBS_URL and PROD_CRON_SECRET.
       - name: Run due jobs on production
-        if: ${{ always() }}
         env:
           JOBS_URL: ${{ secrets.PROD_JOBS_URL }}
           CRON_SECRET: ${{ secrets.PROD_CRON_SECRET }}
