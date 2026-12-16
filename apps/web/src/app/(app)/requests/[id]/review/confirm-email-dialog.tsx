@@ -21,18 +21,21 @@ export function ConfirmEmailDialog({
   onOpenChange,
   requestCode,
   confirm,
+  knownEmail,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   requestCode: (
     contact: Contact,
-  ) => Promise<{ ok: true; demoCode?: string } | { ok: false; error: string }>;
+  ) => Promise<{ ok: true; demoCode?: string; confirmed?: true } | { ok: false; error: string }>;
   /** Sends the request; 'bad_code' keeps the dialog open to try again. */
   confirm: (contact: Contact, code: string) => Promise<'done' | 'bad_code'>;
+  /** The email this browser already confirmed (the access key): prefilled, and sent without a code. */
+  knownEmail?: string;
 }) {
   const [step, setStep] = useState<'details' | 'code'>('details');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(knownEmail ?? '');
   const [code, setCode] = useState('');
   const [demoCode, setDemoCode] = useState<string>();
   const [error, setError] = useState<string>();
@@ -43,6 +46,7 @@ export function ConfirmEmailDialog({
 
   const contact = { name: name.trim(), email: email.trim() };
   const detailsOk = contact.name.length > 0 && EMAIL.test(contact.email);
+  const confirmedEmail = !!knownEmail && contact.email.toLowerCase() === knownEmail;
   const codeOk = code.replace(/\D/g, '').length === 6;
 
   const sendCode = () =>
@@ -50,6 +54,12 @@ export function ConfirmEmailDialog({
       setError(undefined);
       const res = await requestCode(contact);
       if (!res.ok) return setError(res.error);
+      // Confirmed already: send straight away, there is no code to type.
+      if (res.confirmed) {
+        const sent = await confirm(contact, '');
+        if (sent === 'bad_code') setError('That code isn’t right or has expired. Try again.');
+        return;
+      }
       setDemoCode(res.demoCode);
       setCode('');
       setStep('code');
@@ -80,8 +90,9 @@ export function ConfirmEmailDialog({
               Who is sending this?
             </DialogTitle>
             <DialogDescription className="mt-1.5 text-[15px] text-muted-foreground">
-              We’ll send a code to your email to confirm it. The creative team uses it to reach you,
-              and you can follow your request with it.
+              {confirmedEmail
+                ? 'Your email is confirmed with your access key, so no code is needed. The creative team uses it to reach you, and you can follow your request with it.'
+                : 'We’ll send a code to your email to confirm it. The creative team uses it to reach you, and you can follow your request with it.'}
             </DialogDescription>
             <div className="mt-6 space-y-4">
               <div className="space-y-1.5">
@@ -109,7 +120,7 @@ export function ConfirmEmailDialog({
             </div>
             {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
             <Button type="submit" className="mt-6 w-full" loading={pending} disabled={!detailsOk}>
-              Send me a code
+              {confirmedEmail ? 'Send request' : 'Send me a code'}
             </Button>
           </form>
         ) : (

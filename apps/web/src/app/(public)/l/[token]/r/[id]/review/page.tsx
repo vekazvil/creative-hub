@@ -8,6 +8,7 @@ import { ReviewView } from '@/components/request/review-view';
 import { PUBLIC_STEPS } from '@/components/request/steps';
 import { getApprovers } from '@/lib/approvers';
 import { getBrands } from '@/lib/brands';
+import { getGuestEmail } from '@/lib/guest';
 import { getActiveLink } from '@/lib/public-links';
 import { getPublicRequest, PUBLIC_SENDER_EMAIL, PUBLIC_SENDER_NAME } from '@/lib/requests/data';
 import { getPmReview, getReviewAssist } from '@/lib/requests/review-assist';
@@ -34,6 +35,8 @@ export default async function PublicReviewPage({
   const { request, type, mode, data } = r;
   if (request.status !== 'draft') redirect(`${base}/r/${id}`);
   const path = type.id === CUSTOM_TYPE_ID ? 'ai' : 'forms';
+  // Confirmed on this browser by the access key: the send step needs no code for it.
+  const knownEmail = (await getGuestEmail()) ?? undefined;
 
   return (
     <ReviewView
@@ -57,6 +60,7 @@ export default async function PublicReviewPage({
           submit={submitPublicRequest.bind(null, token)}
           backHref={`${base}/r/${id}`}
           requestCode={sendPublicSubmitCode.bind(null, token)}
+          knownEmail={knownEmail}
         />
       )}
       assist={getReviewAssist(r, PUBLIC_SENDER_EMAIL, PUBLIC_SENDER_NAME)}

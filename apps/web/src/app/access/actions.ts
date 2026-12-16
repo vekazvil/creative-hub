@@ -5,7 +5,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { ACCESS_COOKIE, ACCESS_DAYS, accessCookieValue, safeAccessNext } from '@/lib/access-key';
-import { checkCode, requestAccessCode, type RequestCodeResult } from '@/lib/guest';
+import { checkCode, requestAccessCode, signInGuest, type RequestCodeResult } from '@/lib/guest';
 
 // Wrong keys and key emails allowed per visitor before a pause. A key is six digits, good for
 // ten minutes and five guesses (see `guest.ts`); this keeps one visitor from trying many emails.
@@ -71,5 +71,7 @@ export async function unlockWithKey(
     path: '/',
     maxAge: ACCESS_DAYS * 86_400,
   });
+  // The key confirmed this email, so "Your requests" opens without asking for another code.
+  await signInGuest(email, ACCESS_DAYS);
   redirect(safeAccessNext(next));
 }

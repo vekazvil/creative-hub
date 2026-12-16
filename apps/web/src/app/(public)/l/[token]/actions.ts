@@ -15,7 +15,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 import { getAiClient, logAiCall } from '@/lib/ai';
-import { checkCode, requestSendCode, signInGuest } from '@/lib/guest';
+import { checkCode, getGuestEmail, requestSendCode, signInGuest } from '@/lib/guest';
 import { teamBrandCode } from '@/lib/past-work';
 import {
   formAssistSchema,
@@ -187,6 +187,9 @@ export async function sendPublicSubmitCode(token: string, id: string, contact: u
   if (r.request.status !== 'draft') redirect(`/l/${token}/r/${id}`);
   const who = contactSchema.safeParse(contact);
   if (!who.success) return { ok: false as const, error: 'Add your name and a valid email.' };
+  // Already confirmed on this browser (the access key, or an earlier request): no new code.
+  if ((await getGuestEmail()) === who.data.email)
+    return { ok: true as const, confirmed: true as const };
   return requestSendCode(who.data.email);
 }
 
@@ -205,7 +208,8 @@ export async function submitPublicRequest(
   if (r.request.status !== 'draft') redirect(`/l/${token}/r/${id}`);
   const who = contactSchema.safeParse(contact);
   if (!who.success) return { ok: false as const, missing: [], contact: true as const };
-  if (!(await checkCode(who.data.email, String(code ?? ''))))
+  const confirmed = (await getGuestEmail()) === who.data.email;
+  if (!confirmed && !(await checkCode(who.data.email, String(code ?? ''))))
     return { ok: false as const, missing: [], badCode: true as const };
   const res = await submitDraft({ ...r, data: { ...r.data, contact: who.data } }, who.data.email, {
     requesterEmail: who.data.email,

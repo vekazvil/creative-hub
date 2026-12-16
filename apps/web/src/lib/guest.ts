@@ -17,7 +17,8 @@ import { codeEmail } from './guest-emails';
 /*
  * Status access without an account. Someone who sent a request gives their email, gets a
  * 6-digit code, and is then signed in to /track for a week, seeing only requests sent with
- * that email. Nothing else in the app opens with this sign-in.
+ * that email. The access key signs in the same way, for 30 days. Besides /track, the sign-in
+ * only lets a public link send without another code for that same email; nothing else opens.
  */
 
 const { guestCodes, requests } = schema;
@@ -47,7 +48,9 @@ export function codeShownOnScreen() {
   return getEmailSender() instanceof ConsoleEmailSender;
 }
 
-export type RequestCodeResult = { ok: true; demoCode?: string } | { ok: false; error: string };
+export type RequestCodeResult =
+  /** `confirmed`: the email is already confirmed on this browser, so no code was sent. */
+  { ok: true; demoCode?: string; confirmed?: true } | { ok: false; error: string };
 export type CodePurpose = 'status' | 'send' | 'access';
 
 /** Makes a code for this email and sends it, within the per-email limit. */
@@ -160,15 +163,19 @@ export async function checkCode(email: string, codeInput: string): Promise<boole
   return true;
 }
 
-/** Signs the browser in to /track for a week as this email. */
-export async function signInGuest(email: string) {
-  const expires = Date.now() + SESSION_DAYS * 86_400_000;
+/**
+ * Signs the browser in to /track as this email, for a week, or for `days` when the email was
+ * confirmed for longer (the access key, 30 days).
+ */
+export async function signInGuest(email: string, days = SESSION_DAYS) {
+  const expires = Date.now() + days * 86_400_000;
   const payload = `${Buffer.from(email).toString('base64url')}.${expires}`;
   (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     secure: env().NODE_ENV === 'production',
     sameSite: 'lax',
-    path: '/track',
+    // The whole site: /track reads it, and a public link's send step skips the code with it.
+    path: '/',
     expires: new Date(expires),
   });
 }
@@ -200,5 +207,8 @@ export async function getGuestEmail(): Promise<string | null> {
 }
 
 export async function signOutGuest() {
-  (await cookies()).delete({ name: COOKIE, path: '/track' });
+  const jar = await cookies();
+  jar.delete({ name: COOKIE, path: '/' });
+  // Sign-ins from before the cookie covered the whole site.
+  jar.delete({ name: COOKIE, path: '/track' });
 }

@@ -25,6 +25,7 @@ export function SendBar({
   submit = submitRequest,
   backHref = `/requests/${id}`,
   requestCode,
+  knownEmail,
 }: {
   id: string;
   missing: string[];
@@ -45,7 +46,9 @@ export function SendBar({
   requestCode?: (
     id: string,
     contact: Contact,
-  ) => Promise<{ ok: true; demoCode?: string } | { ok: false; error: string }>;
+  ) => Promise<{ ok: true; demoCode?: string; confirmed?: true } | { ok: false; error: string }>;
+  /** Public link: the email this browser already confirmed, sent without a new code. */
+  knownEmail?: string;
 }) {
   const [pending, start] = useTransition();
   const [serverMissing, setServerMissing] = useState<string[]>();
@@ -123,6 +126,7 @@ export function SendBar({
           open={dialogOpen}
           onOpenChange={setDialogOpen}
           requestCode={(contact) => requestCode(id, contact)}
+          knownEmail={knownEmail}
           confirm={async (contact, code) => {
             const res = await submit(id, contact, code);
             return handle(res) ? 'bad_code' : 'done';
