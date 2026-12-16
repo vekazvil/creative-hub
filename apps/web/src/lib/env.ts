@@ -10,12 +10,6 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32, 'BETTER_AUTH_SECRET must be at least 32 characters'),
   BETTER_AUTH_URL: z.url(),
   AUTH_ALLOWED_EMAIL_DOMAINS: z.string().optional(),
-  /** Token of the public link offered on the sign-in page to people without an account. */
-  GUEST_LINK_TOKEN: z
-    .string()
-    .regex(/^[A-Za-z0-9]{8,32}$/)
-    .optional()
-    .or(z.literal('')),
   /**
    * Key for the public pages (/l, /track), at least 16 characters. Unset: those pages stay
    * locked. Read directly by lib/access-key.ts, also in the proxy.

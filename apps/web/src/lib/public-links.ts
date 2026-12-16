@@ -6,8 +6,9 @@ import { notFound } from 'next/navigation';
 import { randomBytes } from 'node:crypto';
 
 import { getDb } from './db';
+import { firstAdminEmail } from './roles';
 
-const { publicLinks, requests, reporters, users } = schema;
+const { publicLinks, requests, reporters, settings, users } = schema;
 
 export type PublicLink = (typeof publicLinks)['$inferSelect'];
 
@@ -177,8 +178,9 @@ export async function listReporters() {
   });
 }
 
-/** Turns a link off or back on. Only its owner can. */
+/** Turns a link off or back on. Only its owner can, and never the sign-in page's link. */
 export async function setPublicLinkActive(id: string, email: string, active: boolean) {
+  if (id === (await signInLinkId())) return;
   await getDb()
     .update(publicLinks)
     .set({ revokedAt: active ? null : new Date() })
@@ -197,10 +199,7 @@ export async function getActiveLink(token: string): Promise<PublicLink> {
   return row;
 }
 
-/**
- * Whether a link is there and still on, without throwing: for the sign-in page, which offers
- * GUEST_LINK_TOKEN only when it would open (the token may belong to another database).
- */
+/** Whether a link is there and still on, without throwing. */
 export async function isActiveLink(token: string): Promise<boolean> {
   if (!TOKEN_RE.test(token)) return false;
   try {
@@ -213,6 +212,76 @@ export async function isActiveLink(token: string): Promise<boolean> {
   } catch (error) {
     console.error('[public-links] link not checked', error);
     return false;
+  }
+}
+
+/** Where the sign-in page's link is kept: `{ id }` of its row in public_links. */
+const SIGN_IN_LINK_KEY = 'sign_in_link';
+
+async function signInLinkId(): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ value: settings.value })
+    .from(settings)
+    .where(eq(settings.key, SIGN_IN_LINK_KEY))
+    .limit(1);
+  return (row?.value as { id?: string } | undefined)?.id ?? null;
+}
+
+/**
+ * The token of the sign-in page's own link ("Send a request without signing in", and New
+ * request on /track and surveys). It is the app's, not anyone's list: it never shows on Public
+ * links, so nobody turns it off or loses it there. If its row is gone it is made again, and
+ * if it was turned off it is turned back on. The first admin owns it, so requests through it
+ * reach the team like any link's. Null when nobody is an admin yet, or the database is down.
+ */
+export async function signInLinkToken(): Promise<string | null> {
+  try {
+    const db = getDb();
+    const id = await signInLinkId();
+    if (id) {
+      const [row] = await db
+        .select({ token: publicLinks.token, revokedAt: publicLinks.revokedAt })
+        .from(publicLinks)
+        .where(eq(publicLinks.id, id))
+        .limit(1);
+      if (row) {
+        if (row.revokedAt)
+          await db.update(publicLinks).set({ revokedAt: null }).where(eq(publicLinks.id, id));
+        return row.token;
+      }
+    }
+    const owner = await firstAdminEmail();
+    if (!owner) return null;
+    const [made] = await db
+      .insert(publicLinks)
+      .values({ token: newToken(), createdByEmail: owner, label: 'Sign-in page' })
+      .returning({ id: publicLinks.id, token: publicLinks.token });
+    const value = { id: made!.id };
+    // Two first visits at once: the one that saves first wins, the other link is dropped.
+    const saved = id
+      ? await db
+          .update(settings)
+          .set({ value, updatedByEmail: owner })
+          .where(and(eq(settings.key, SIGN_IN_LINK_KEY), eq(sql`${settings.value}->>'id'`, id)))
+          .returning({ key: settings.key })
+      : await db
+          .insert(settings)
+          .values({ key: SIGN_IN_LINK_KEY, value, updatedByEmail: owner })
+          .onConflictDoNothing()
+          .returning({ key: settings.key });
+    if (saved.length) return made!.token;
+    await db.delete(publicLinks).where(eq(publicLinks.id, made!.id));
+    const winner = await signInLinkId();
+    if (!winner) return null;
+    const [row] = await db
+      .select({ token: publicLinks.token })
+      .from(publicLinks)
+      .where(eq(publicLinks.id, winner))
+      .limit(1);
+    return row?.token ?? null;
+  } catch (error) {
+    console.error('[public-links] sign-in link not ready', error);
+    return null;
   }
 }
 
@@ -232,7 +301,13 @@ export async function listPublicLinks(email: string) {
     })
     .from(publicLinks)
     .leftJoin(reporters, eq(reporters.id, publicLinks.reporterId))
-    .where(eq(publicLinks.createdByEmail, email))
+    .where(
+      and(
+        eq(publicLinks.createdByEmail, email),
+        // The sign-in page's link is the app's: it is not listed, so it can't be turned off.
+        sql`${publicLinks.id}::text is distinct from (select value->>'id' from settings where key = ${SIGN_IN_LINK_KEY})`,
+      ),
+    )
     .orderBy(desc(publicLinks.createdAt))
     .limit(100);
   if (links.length === 0) return [];

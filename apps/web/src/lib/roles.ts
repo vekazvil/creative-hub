@@ -29,6 +29,22 @@ const adminEmails = cache(async (): Promise<Set<string>> => {
 });
 
 /**
+ * The admin who owns what the app makes for itself (the sign-in page's link): the first one in
+ * ADMIN_EMAILS, else the admin account made first. Null while nobody is an admin.
+ */
+export async function firstAdminEmail(): Promise<string | null> {
+  const fromEnv = envAdmins()[0];
+  if (fromEnv) return fromEnv;
+  const [row] = await getDb()
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.role, 'admin'))
+    .orderBy(asc(users.createdAt))
+    .limit(1);
+  return row?.email.toLowerCase() ?? null;
+}
+
+/**
  * Two roles. An admin sees everything and manages the lists; an employee sees their own work.
  * Until somebody is an admin (no `ADMIN_EMAILS`, nobody promoted), everyone counts as one, so
  * a fresh install is not locked: name the first admin to switch that off.
