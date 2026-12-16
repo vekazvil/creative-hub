@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 
-import { AuthShell } from '@/components/auth/auth-shell';
+import { AuthShell, authLink } from '@/components/auth/auth-shell';
 import { Field, FormAlert } from '@/components/auth/field';
 import { Button } from '@/components/ui/button';
 import { authClient, authErrorMessage } from '@/lib/auth-client';
@@ -48,7 +48,7 @@ export function ForgotPasswordForm({ initialEmail }: { initialEmail: string }) {
         )
       }
       footer={
-        <Link href="/login" className="font-medium text-primary hover:underline">
+        <Link href="/login" className={authLink}>
           Back to sign in
         </Link>
       }
@@ -65,7 +65,12 @@ export function ForgotPasswordForm({ initialEmail }: { initialEmail: string }) {
             <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-accent text-accent-foreground">
               <MailCheck className="size-8" aria-hidden />
             </div>
-            <Button variant="secondary" className="w-full" onClick={() => setSentTo(undefined)}>
+            <Button
+              variant="secondary"
+              size="xl"
+              className="w-full bg-field text-[15px]"
+              onClick={() => setSentTo(undefined)}
+            >
               Use a different email
             </Button>
           </motion.div>
@@ -95,7 +100,7 @@ export function ForgotPasswordForm({ initialEmail }: { initialEmail: string }) {
               }}
               error={error}
             />
-            <Button type="submit" className="w-full" loading={loading}>
+            <Button type="submit" variant="ink" size="xl" className="w-full" loading={loading}>
               Send reset link
             </Button>
           </motion.form>

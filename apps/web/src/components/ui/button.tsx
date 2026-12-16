@@ -11,6 +11,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-primary/90',
+        ink: 'bg-ink text-white hover:bg-ink/90 focus-visible:ring-ink/20',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-black/[0.06] dark:hover:bg-white/10',
         outline: 'border border-input bg-background hover:bg-muted',
@@ -22,6 +23,8 @@ const buttonVariants = cva(
         default: 'h-11 px-5 text-[15px]',
         sm: 'h-9 px-4 text-sm',
         lg: 'h-12 px-6 text-[17px]',
+        /** The sign-in screens: a tall pill with 16px text. */
+        xl: 'h-[46px] px-6 text-[16px]',
         icon: 'size-10',
       },
     },

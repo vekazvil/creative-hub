@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
 import { startNavigationProgress } from '@/components/app/navigation-progress';
-import { AuthShell } from '@/components/auth/auth-shell';
+import { AuthShell, authLink } from '@/components/auth/auth-shell';
 import { Field, FormAlert } from '@/components/auth/field';
 import { Button } from '@/components/ui/button';
 import { authClient, authErrorMessage } from '@/lib/auth-client';
 import { safeRedirect } from '@/lib/safe-redirect';
+import { cn } from '@/lib/utils';
 import { fieldErrors, signInSchema, type FieldErrors } from '@/lib/validation';
 
 type Values = { email: string; password: string };
@@ -62,18 +63,28 @@ export function LoginForm({
 
   return (
     <AuthShell
-      title="Sign in"
-      description="Welcome back. Sign in to send and follow your requests."
+      title={
+        <>
+          La Costeña USA
+          <br />
+          <span className="font-light">
+            Marketing Projects
+            <br />
+            Start Here
+          </span>
+        </>
+      }
+      description="Sign in to send and follow your requests."
       footer={
         <>
           New to Creative Hub?{' '}
-          <Link href="/register" className="font-medium text-primary hover:underline">
+          <Link href="/register" className={authLink}>
             Create an account
           </Link>
         </>
       }
     >
-      <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <form onSubmit={onSubmit} noValidate className="space-y-4">
         <FormAlert
           tone="info"
           message={
@@ -101,25 +112,30 @@ export function LoginForm({
           value={values.password}
           onChange={set('password')}
           error={errors.password}
-          aside={
-            <Link
-              href={`/forgot-password${values.email ? `?email=${encodeURIComponent(values.email)}` : ''}`}
-              className="text-sm text-primary hover:underline"
-            >
-              Forgot password?
-            </Link>
-          }
         />
-        <Button type="submit" className="mt-2 w-full" loading={loading}>
-          Sign in
-        </Button>
+        <div className="flex items-center justify-between gap-4">
+          <Link
+            href={`/forgot-password${values.email ? `?email=${encodeURIComponent(values.email)}` : ''}`}
+            className={cn(authLink, 'text-[15px]')}
+          >
+            Forgot password?
+          </Link>
+          <Button type="submit" variant="ink" size="xl" loading={loading}>
+            Sign in →
+          </Button>
+        </div>
       </form>
       {guestHref && (
-        <div className="mt-7 border-t border-border pt-6 text-center">
-          <p className="text-[15px] text-muted-foreground">
+        <div className="mt-5 border-t border-hairline pt-4 text-center">
+          <p className="text-[14px] text-subtle">
             No account, but need something from the creative team?
           </p>
-          <Button asChild variant="secondary" className="mt-3 w-full">
+          <Button
+            asChild
+            variant="secondary"
+            size="xl"
+            className="mt-2.5 w-full bg-field text-[15px]"
+          >
             <Link href={guestHref}>Send a request without signing in</Link>
           </Button>
         </div>

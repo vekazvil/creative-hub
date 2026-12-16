@@ -21,7 +21,7 @@ export default async function ResetPasswordPage({
         title="This link has expired"
         description="Reset links work for 1 hour and only once. Ask for a new one and use the latest email."
       >
-        <Button asChild className="w-full">
+        <Button asChild variant="ink" size="xl" className="w-full">
           <Link href="/forgot-password">Send a new link</Link>
         </Button>
       </AuthShell>

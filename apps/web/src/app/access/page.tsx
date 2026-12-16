@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { AuthShell } from '@/components/auth/auth-shell';
+import { AuthShell, authLink } from '@/components/auth/auth-shell';
 import { safeAccessNext } from '@/lib/access-key';
 
 import { AccessForm } from './access-form';
@@ -22,7 +22,7 @@ export default async function AccessPage({
       footer={
         <>
           Have an account?{' '}
-          <Link href="/login" className="font-medium text-primary hover:underline">
+          <Link href="/login" className={authLink}>
             Sign in
           </Link>
         </>

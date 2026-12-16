@@ -70,7 +70,14 @@ export function AccessForm({ next }: { next: string }) {
             setError(undefined);
           }}
         />
-        <Button type="submit" className="w-full" loading={sending} disabled={!email.trim()}>
+        <Button
+          type="submit"
+          variant="ink"
+          size="xl"
+          className="w-full"
+          loading={sending}
+          disabled={!email.trim()}
+        >
           Email me the access key
           {!sending && <ArrowRight aria-hidden />}
         </Button>
@@ -106,14 +113,21 @@ export function AccessForm({ next }: { next: string }) {
           setError(undefined);
         }}
       />
-      <Button type="submit" className="w-full" loading={checking} disabled={!keyOk || sending}>
+      <Button
+        type="submit"
+        variant="ink"
+        size="xl"
+        className="w-full"
+        loading={checking}
+        disabled={!keyOk || sending}
+      >
         {!checking && <KeyRound aria-hidden />}
         Continue
       </Button>
       <div className="flex items-center justify-between text-sm">
         <button
           type="button"
-          className="text-muted-foreground hover:text-foreground disabled:opacity-50"
+          className="text-subtle hover:text-ink disabled:opacity-50"
           disabled={sending || checking}
           onClick={() => {
             setStep('email');
@@ -127,7 +141,7 @@ export function AccessForm({ next }: { next: string }) {
         </button>
         <button
           type="button"
-          className="text-primary hover:underline disabled:opacity-50"
+          className="font-medium text-ink underline underline-offset-2 hover:text-ink/70 disabled:opacity-50"
           disabled={sending || checking}
           aria-busy={sending || undefined}
           onClick={() => send(true)}

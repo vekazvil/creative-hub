@@ -23,9 +23,9 @@ export function Field({ label, error, hint, aside, className, type, ...props }: 
   const describedBy = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ');
 
   return (
-    <div className={cn('space-y-2', className)}>
+    <div className={cn('space-y-1.5', className)}>
       <div className="flex items-baseline justify-between gap-4">
-        <label htmlFor={id} className="text-[15px] font-medium">
+        <label htmlFor={id} className="text-[14px] font-medium text-ink">
           {label}
         </label>
         {aside}
@@ -36,14 +36,17 @@ export function Field({ label, error, hint, aside, className, type, ...props }: 
           type={isPassword && reveal ? 'text' : type}
           aria-invalid={!!error || undefined}
           aria-describedby={describedBy || undefined}
-          className={cn(isPassword && 'pr-12')}
+          className={cn(
+            'h-12 rounded-[14px] border-line bg-field px-4 text-[16px] text-ink placeholder:text-subtle focus-visible:border-ink focus-visible:ring-ink/10',
+            isPassword && 'pr-14',
+          )}
           {...props}
         />
         {isPassword && (
           <button
             type="button"
             onClick={() => setReveal((r) => !r)}
-            className="absolute inset-y-0 right-1.5 my-auto flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/25 focus-visible:outline-none"
+            className="absolute inset-y-0 right-1.5 my-auto flex size-9 items-center justify-center rounded-full text-subtle transition-colors hover:bg-black/[0.05] hover:text-ink focus-visible:ring-4 focus-visible:ring-ink/15 focus-visible:outline-none"
             aria-label={reveal ? 'Hide password' : 'Show password'}
             aria-pressed={reveal}
           >
@@ -68,7 +71,7 @@ export function Field({ label, error, hint, aside, className, type, ...props }: 
         )}
       </AnimatePresence>
       {hint && !error && (
-        <div id={`${id}-hint`} className="text-sm text-muted-foreground">
+        <div id={`${id}-hint`} className="text-sm text-subtle">
           {hint}
         </div>
       )}

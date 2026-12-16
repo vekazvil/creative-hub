@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
 import { startNavigationProgress } from '@/components/app/navigation-progress';
-import { AuthShell } from '@/components/auth/auth-shell';
+import { AuthShell, authLink } from '@/components/auth/auth-shell';
 import { Field, FormAlert } from '@/components/auth/field';
 import { PasswordChecklist } from '@/components/auth/password-checklist';
 import { Button } from '@/components/ui/button';
@@ -48,7 +48,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       title="Choose a new password"
       description="You’ll be signed out on other devices."
       footer={
-        <Link href="/login" className="font-medium text-primary hover:underline">
+        <Link href="/login" className={authLink}>
           Back to sign in
         </Link>
       }
@@ -75,7 +75,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           onChange={set('confirm')}
           error={errors.confirm}
         />
-        <Button type="submit" className="mt-2 w-full" loading={loading}>
+        <Button type="submit" variant="ink" size="xl" className="w-full" loading={loading}>
           Save new password
         </Button>
       </form>

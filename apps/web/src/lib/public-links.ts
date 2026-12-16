@@ -197,6 +197,25 @@ export async function getActiveLink(token: string): Promise<PublicLink> {
   return row;
 }
 
+/**
+ * Whether a link is there and still on, without throwing: for the sign-in page, which offers
+ * GUEST_LINK_TOKEN only when it would open (the token may belong to another database).
+ */
+export async function isActiveLink(token: string): Promise<boolean> {
+  if (!TOKEN_RE.test(token)) return false;
+  try {
+    const [row] = await getDb()
+      .select({ id: publicLinks.id })
+      .from(publicLinks)
+      .where(and(eq(publicLinks.token, token), isNull(publicLinks.revokedAt)))
+      .limit(1);
+    return !!row;
+  } catch (error) {
+    console.error('[public-links] link not checked', error);
+    return false;
+  }
+}
+
 /** The owner's links, newest first, with the requests that came through each. */
 export async function listPublicLinks(email: string) {
   const db = getDb();

@@ -64,7 +64,10 @@ function createAuth() {
             // The list admins keep on the "Email domains" page, else the environment's.
             const { domains } = await getAllowedDomains();
             if (!isEmailAllowed(user.email, domains)) {
-              throw new APIError('FORBIDDEN', {
+              // Not FORBIDDEN: with email verification on, Better Auth (1.7) answers a 403 from
+              // this hook with a fake success (its guard against probing for accounts), so the
+              // form said "Check your email" while no account was made. A 400 reaches the form.
+              throw new APIError('BAD_REQUEST', {
                 code: 'EMAIL_DOMAIN_NOT_ALLOWED',
                 message: 'Use your company email to create an account.',
               });

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
 import { startNavigationProgress } from '@/components/app/navigation-progress';
-import { AuthShell } from '@/components/auth/auth-shell';
+import { AuthShell, authLink } from '@/components/auth/auth-shell';
 import { Field, FormAlert } from '@/components/auth/field';
 import { PasswordChecklist } from '@/components/auth/password-checklist';
 import { Button } from '@/components/ui/button';
@@ -55,7 +55,7 @@ export function RegisterForm() {
       footer={
         <>
           Already have an account?{' '}
-          <Link href="/login" className="font-medium text-primary hover:underline">
+          <Link href="/login" className={authLink}>
             Sign in
           </Link>
         </>
@@ -94,7 +94,7 @@ export function RegisterForm() {
           error={errors.password}
           hint={<PasswordChecklist password={values.password} />}
         />
-        <Button type="submit" className="mt-2 w-full" loading={loading}>
+        <Button type="submit" variant="ink" size="xl" className="w-full" loading={loading}>
           Create account
         </Button>
       </form>

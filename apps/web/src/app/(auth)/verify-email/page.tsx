@@ -22,7 +22,7 @@ export default async function VerifyEmailPage({
       title="This link has expired"
       description="Confirmation links work for 24 hours and only once. Sign in and we’ll send you a new one."
     >
-      <Button asChild className="w-full">
+      <Button asChild variant="ink" size="xl" className="w-full">
         <Link href="/login">Sign in</Link>
       </Button>
     </AuthShell>

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { AuthShell } from '@/components/auth/auth-shell';
+import { AuthShell, authLink } from '@/components/auth/auth-shell';
 import { Button } from '@/components/ui/button';
 import { authClient, authErrorMessage } from '@/lib/auth-client';
 
@@ -50,7 +50,7 @@ export function CheckEmail({ email }: { email?: string }) {
         )
       }
       footer={
-        <Link href="/login" className="font-medium text-primary hover:underline">
+        <Link href="/login" className={authLink}>
           Back to sign in
         </Link>
       }
@@ -69,7 +69,8 @@ export function CheckEmail({ email }: { email?: string }) {
       {email && (
         <Button
           variant="secondary"
-          className="w-full"
+          size="xl"
+          className="w-full bg-field text-[15px]"
           onClick={resend}
           loading={loading}
           disabled={cooldown > 0}

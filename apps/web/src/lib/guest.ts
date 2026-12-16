@@ -66,12 +66,27 @@ async function issueCode(email: string, purpose: CodePurpose): Promise<RequestCo
     return { ok: false, error: 'Too many codes asked for. Try again in 15 minutes.' };
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  await db.insert(guestCodes).values({
-    email,
-    codeHash: hashCode(email, code),
-    expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000),
-  });
-  await getEmailSender().send(codeEmail(email, code, CODE_MINUTES, purpose));
+  const [row] = await db
+    .insert(guestCodes)
+    .values({
+      email,
+      codeHash: hashCode(email, code),
+      expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000),
+    })
+    .returning({ id: guestCodes.id });
+  try {
+    await getEmailSender().send(codeEmail(email, code, CODE_MINUTES, purpose));
+  } catch (error) {
+    // The email provider refused (e.g. Resend still in test mode, or the sending domain not
+    // verified). Say so on the form instead of crashing the page, and drop the code nobody got,
+    // so it neither works nor counts towards the limit.
+    console.error('[guest] code email not sent', error);
+    if (row) await db.delete(guestCodes).where(eq(guestCodes.id, row.id));
+    return {
+      ok: false,
+      error: 'We couldn’t send the email right now. Try again later, or ask the creative team.',
+    };
+  }
   return { ok: true, ...(codeShownOnScreen() && { demoCode: code }) };
 }
 
