@@ -37,6 +37,7 @@ const ICONS = {
   rows: [13.8, 9.8],
   calendar: [13.8, 14.47],
   gantt: [12.47, 11.13],
+  help: [16.6, 16.6],
 } as const;
 
 export type HubIconName = keyof typeof ICONS;

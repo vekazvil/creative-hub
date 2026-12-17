@@ -56,6 +56,11 @@ export function PublicSidebar({ fallbackToken }: { fallbackToken?: string }) {
         <NavLink href="/track" icon="list">
           Your requests
         </NavLink>
+        {base && (
+          <NavLink href={`${base}/help`} icon="help">
+            How it works
+          </NavLink>
+        )}
       </nav>
 
       <div className="mt-auto pt-7">
@@ -91,6 +96,14 @@ export function PublicTopbar({ fallbackToken }: { fallbackToken?: string }) {
         Creative Hub
       </Link>
       <div className="ml-auto flex items-center gap-2">
+        {base && (
+          <Link
+            href={`${base}/help`}
+            className="hidden rounded-full px-3 py-2 text-sm font-medium text-subtle transition-colors outline-none hover:text-ink focus-visible:ring-4 focus-visible:ring-ink/15 sm:block"
+          >
+            How it works
+          </Link>
+        )}
         <Link
           href="/track"
           className="rounded-full px-3 py-2 text-sm font-medium text-subtle transition-colors outline-none hover:text-ink focus-visible:ring-4 focus-visible:ring-ink/15"

@@ -8,7 +8,7 @@ import { UserMenu } from './user-menu';
 
 /**
  * The sidebar of the app, on wide screens: the agency logo, "New request", the main pages, and
- * at the bottom "New public link" and the account. On narrower screens the top bar carries the
+ * at the bottom Help, "New public link" and the account. On narrower screens the top bar carries the
  * account menu with the same links.
  */
 export function AppSidebar({
@@ -66,6 +66,11 @@ export function AppSidebar({
       </nav>
 
       <div className="mt-auto pt-7">
+        <div className="mb-3.5 flex flex-col">
+          <NavLink href="/help" icon="help">
+            Help
+          </NavLink>
+        </div>
         <Link
           href="/links?new=1"
           className="flex h-[43.5px] items-center justify-center rounded-full border-[1.25px] border-line bg-sky text-sm font-medium text-foreground transition-all duration-200 ease-(--ease-apple) outline-none hover:bg-sky-strong focus-visible:ring-4 focus-visible:ring-ink/15 active:scale-[0.98]"

@@ -3,6 +3,7 @@
 import {
   AtSign,
   BellRing,
+  CircleHelp,
   ClipboardList,
   Home,
   Link2,
@@ -173,6 +174,11 @@ export function UserMenu({
           </DropdownMenuGroup>
         )}
         <DropdownMenuSeparator className="mx-1" />
+        <DropdownMenuItem asChild className={item}>
+          <Link href="/help">
+            <CircleHelp /> Help
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild className={item}>
           <Link href="/notifications/settings">
             <BellRing /> Notification settings
